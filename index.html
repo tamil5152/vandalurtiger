@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="ta">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <meta name="description" content="புலி துரத்துது! Run from the Vandalur tiger through a Tamil Nadu village. A free browser endless runner." />
+  <meta name="description" content="Run from the Vandalur tiger through a Tamil Nadu village. A free browser endless runner." />
   <meta name="theme-color" content="#f57c00" />
-  <title>புலி துரத்துது! · Tiger Run</title>
+  <title>Vandalur Tiger Run</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐯</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@500;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
@@ -18,36 +18,36 @@
       <canvas id="game" width="960" height="540" aria-label="Tiger chase game"></canvas>
 
       <div id="hud" hidden>
-        <div class="hud-box"><span class="lbl">மதிப்பெண் · Score</span><b id="score">0</b></div>
+        <div class="hud-box"><span class="lbl">Score</span><b id="score">0</b></div>
         <div class="hud-box meter">
-          <span class="lbl">புலி தூரம் · Tiger distance</span>
+          <span class="lbl">Tiger distance</span>
           <div id="meter"><i id="meter-fill"></i></div>
         </div>
-        <div class="hud-box"><span class="lbl">சிறந்தது · Best</span><b id="best">0</b></div>
+        <div class="hud-box"><span class="lbl">Best</span><b id="best">0</b></div>
         <button id="mute" type="button" aria-label="Toggle sound" title="Sound">🔊</button>
       </div>
 
       <section id="menu" class="screen" data-screen="menu">
-        <h1>புலி துரத்துது!</h1>
+        <h1>Vandalur<br>Tiger Run</h1>
         <p class="sub">The Vandalur tiger is right behind you. Run, machan, run!</p>
-        <button id="play" class="big" type="button">ஓடு! · RUN</button>
+        <button id="play" class="big" type="button">RUN!</button>
         <ul class="how">
-          <li><kbd>Space</kbd> / <kbd>↑</kbd> / tap — jump (தாண்டு)</li>
-          <li><kbd>↓</kbd> / hold <b>SLIDE</b> — duck under garlands (குனி)</li>
+          <li><kbd>Space</kbd> / <kbd>↑</kbd> / tap to <b>jump</b></li>
+          <li><kbd>↓</kbd> / hold SLIDE to <b>duck</b> under garlands</li>
           <li>Grab coconuts 🥥, bananas 🍌 &amp; malli 🌼 to keep the tiger away</li>
         </ul>
       </section>
 
       <section id="over" class="screen" data-screen="over" hidden>
-        <h2>புலி புடிச்சிடுச்சு!</h2>
-        <p class="sub">The tiger caught you!</p>
+        <h2>The tiger caught you!</h2>
+        <p class="sub">Better luck next time, machan.</p>
         <p class="final">Score <b id="final-score">0</b> · Best <b id="final-best">0</b></p>
-        <button id="again" class="big" type="button">மறுபடி ஓடு · RUN AGAIN</button>
+        <button id="again" class="big" type="button">RUN AGAIN</button>
       </section>
 
       <div id="touch" hidden>
-        <button id="btn-slide" type="button">குனி<small>SLIDE</small></button>
-        <button id="btn-jump" type="button">தாண்டு<small>JUMP</small></button>
+        <button id="btn-slide" type="button">SLIDE</button>
+        <button id="btn-jump" type="button">JUMP</button>
       </div>
     </div>
   </main>

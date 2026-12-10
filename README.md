@@ -1,4 +1,4 @@
-# 🐯 புலி துரத்துது! — Vandalur Tiger Run
+# 🐯 Vandalur Tiger Run
 
 A Tamil Nadu–style endless runner for the browser. A man in veshti and angavastram sprints
 down a village road past gopurams, coconut palms and paddy fields, while the Vandalur tiger
@@ -10,8 +10,8 @@ Everything is drawn procedurally on a canvas and sounds are synthesised with Web
 ## Controls
 | Action | Keyboard | Touch |
 |---|---|---|
-| Jump (தாண்டு) | `Space` / `↑` / `W` | tap screen or JUMP button |
-| Slide (குனி) | `↓` / `S` (hold) | hold SLIDE button |
+| Jump  | `Space` / `↑` / `W` | tap screen or JUMP button |
+| Slide  | `↓` / `S` (hold) | hold SLIDE button |
 | Pause / Mute | `P` or `Esc` / `M` | 🔊 button |
 
 ## Develop

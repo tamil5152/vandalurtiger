@@ -7,9 +7,9 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
 });
 
-test('menu shows the Tamil title and a play button', async ({ page }) => {
-  await expect(page).toHaveTitle(/புலி துரத்துது/);
-  await expect(page.locator('#menu h1')).toHaveText('புலி துரத்துது!');
+test('menu shows the English title and a play button', async ({ page }) => {
+  await expect(page).toHaveTitle(/Vandalur Tiger Run/);
+  await expect(page.locator('#menu h1')).toContainText('Tiger Run');
   await expect(page.locator('#play')).toBeVisible();
   await expect(page.locator('#hud')).toBeHidden();
 });
@@ -51,7 +51,7 @@ test('tiger catches you: game over screen, best score saved, can restart', async
   await page.waitForTimeout(400);
   await gameState(page, () => { window.__tigerGame.state.gap = 51; });
   await expect(page.locator('#over')).toBeVisible({ timeout: 5000 });
-  await expect(page.locator('#over h2')).toHaveText('புலி புடிச்சிடுச்சு!');
+  await expect(page.locator('#over h2')).toHaveText('The tiger caught you!');
   const finalScore = Number(await page.textContent('#final-score'));
   expect(finalScore).toBeGreaterThan(0);
   expect(await page.evaluate(() => Number(localStorage.getItem('puli.best')))).toBe(finalScore);

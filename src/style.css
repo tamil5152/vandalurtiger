@@ -1,7 +1,7 @@
 :root { --orange:#f57c00; --maroon:#7b1fa2; --cream:#fff8e1; --red:#c62828; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin:0; height:100%; background:#2b1608; overscroll-behavior:none; }
-body { font-family:'Noto Sans Tamil','Latha','Nirmala UI',system-ui,sans-serif; color:#3b1d06; touch-action:none; user-select:none; }
+body { font-family:'Poppins',system-ui,'Segoe UI',sans-serif; color:#3b1d06; touch-action:none; user-select:none; }
 #app { height:100%; display:flex; align-items:center; justify-content:center; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 #stage { position:relative; width:min(100vw, calc(100vh * 16 / 9)); aspect-ratio:16/9; max-height:100vh; box-shadow:0 0 0 4px #f2c14e, 0 10px 40px #000a; background:#000; container-type:inline-size; }
 canvas { width:100%; height:100%; display:block; image-rendering:auto; }
@@ -19,7 +19,7 @@ canvas { width:100%; height:100%; display:block; image-rendering:auto; }
 #mute { pointer-events:auto; font-size:2.6cqw; background:#fff8e1e6; border:.25cqw solid #7b1fa2; border-radius:1cqw; padding:0 1.2cqw; cursor:pointer; }
 
 .screen { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; background:radial-gradient(circle at 50% 40%, #fff3c4f2, #ffb74dee); padding:2cqw; }
-.screen h1, .screen h2 { margin:0; font-size:8cqw; font-weight:800; color:var(--maroon); text-shadow:.3cqw .3cqw 0 #ffe082; line-height:1.2; }
+.screen h1, .screen h2 { margin:0; font-size:6.5cqw; font-weight:800; color:var(--maroon); text-shadow:.3cqw .3cqw 0 #ffe082; line-height:1.2; }
 .screen h2 { color:var(--red); }
 .sub { font-size:2.2cqw; margin:.6cqw 0 2cqw; font-weight:500; }
 .final { font-size:2.6cqw; margin:0 0 2cqw; }
@@ -31,6 +31,6 @@ kbd { background:#fff; border:.2cqw solid #7b1fa2; border-radius:.6cqw; padding:
 
 #touch { position:absolute; left:0; right:0; bottom:0; display:none; justify-content:space-between; padding:2cqw; pointer-events:none; }
 #touch button { pointer-events:auto; width:15cqw; height:15cqw; border-radius:50%; border:.4cqw solid #7b1fa2; background:#ffb300e0; font:inherit; font-weight:800; font-size:2.6cqw; color:#3b1d06; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.1; }
-#touch button small { font-size:1.4cqw; }
+#touch button 
 #touch button:active { background:#ff6f00; }
 @media (pointer:coarse) { #touch:not([hidden]) { display:flex; } .how li:first-child { display:none; } }
