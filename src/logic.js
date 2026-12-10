@@ -1,0 +1,278 @@
+// Pure game logic for "Puli Thurathuthu" (the tiger is chasing!).
+// No DOM access here so everything can be unit tested in Node.
+
+export const W = 960;
+export const H = 540;
+export const GROUND_Y = 440; // y of the road surface (feet of runner)
+export const PLAYER_X = 330;
+export const PLAYER_W = 38;
+export const STAND_H = 92;
+export const SLIDE_H = 44;
+
+export const GRAVITY = 2400;
+export const JUMP_V = 1000;
+
+export const START_SPEED = 380;
+export const MAX_SPEED = 720;
+export const START_GAP = 280; // distance between tiger and man
+export const MAX_GAP = 400;
+export const CATCH_GAP = 50; // tiger grabs the man at this distance
+export const HIT_PENALTY = 120;
+export const PICKUP_BONUS = 45;
+export const INVULN_TIME = 1.3;
+
+export const OBSTACLE_TYPES = {
+  rock: { w: 54, h: 44, y: 0, action: 'jump' },
+  pot: { w: 44, h: 62, y: 0, action: 'jump' },
+  cart: { w: 130, h: 74, y: 0, action: 'jump' },
+  cow: { w: 96, h: 66, y: 0, action: 'jump' },
+  // Hanging palm frond / kite string: must slide under it.
+  frond: { w: 90, h: 46, y: 62, action: 'slide' },
+};
+export const PICKUP_TYPES = {
+  coconut: { w: 34, h: 34, points: 50 },
+  banana: { w: 38, h: 30, points: 50 },
+  jasmine: { w: 30, h: 30, points: 100 },
+};
+
+/** Small deterministic PRNG so tests (and replays) are reproducible. */
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function rng() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function createState(seed = Date.now()) {
+  return {
+    seed,
+    rng: mulberry32(seed),
+    status: 'ready', // ready | running | over
+    time: 0,
+    distance: 0,
+    score: 0,
+    pickups: 0,
+    hits: 0,
+    speed: START_SPEED,
+    gap: START_GAP,
+    invuln: 0,
+    stumble: 0,
+    overReason: null,
+    nextSpawn: 700, // distance (px) until the next spawn
+    player: { y: 0, vy: 0, onGround: true, sliding: false, wantSlide: false },
+    entities: [], // obstacles + pickups
+    events: [], // one-shot events for sound/FX: 'jump','hit','pickup','caught','roar'
+    roarCooldown: 0,
+  };
+}
+
+export function start(state) {
+  if (state.status === 'ready') state.status = 'running';
+}
+
+export function jump(state) {
+  if (state.status !== 'running') return false;
+  const p = state.player;
+  if (!p.onGround) return false;
+  p.vy = JUMP_V;
+  p.onGround = false;
+  p.sliding = false;
+  state.events.push('jump');
+  return true;
+}
+
+export function setSlide(state, on) {
+  const p = state.player;
+  p.wantSlide = !!on;
+  if (state.status !== 'running') return;
+  if (on && p.onGround) p.sliding = true;
+  if (!on) p.sliding = false;
+  // Pressing slide in mid air makes you drop faster
+  if (on && !p.onGround) p.vy = Math.min(p.vy, -500);
+}
+
+export function playerBox(state) {
+  const p = state.player;
+  const h = p.sliding ? SLIDE_H : STAND_H;
+  const w = p.sliding ? PLAYER_W + 22 : PLAYER_W;
+  // forgiving hitbox: shrink slightly
+  const pad = 6;
+  return {
+    x: PLAYER_X - w / 2 + pad,
+    y: GROUND_Y - p.y - h + pad, // top
+    w: w - pad * 2,
+    h: h - pad * 1.5,
+  };
+}
+
+export function entityBox(e) {
+  const pad = e.kind === 'pickup' ? 0 : 5;
+  return {
+    x: e.x + pad,
+    y: GROUND_Y - e.y - e.h + pad,
+    w: e.w - pad * 2,
+    h: e.h - pad * 2,
+  };
+}
+
+export function overlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+/** Spawn an obstacle (and sometimes pickups) at the right edge. */
+export function spawn(state) {
+  const r = state.rng;
+  const names = Object.keys(OBSTACLE_TYPES);
+  // frond becomes more common as the game speeds up
+  let type;
+  const roll = r();
+  if (roll < 0.22) type = 'frond';
+  else type = names[Math.floor(r() * (names.length - 1))];
+  const def = OBSTACLE_TYPES[type];
+  const x = W + 80;
+  state.entities.push({ kind: 'obstacle', type, x, y: def.y, w: def.w, h: def.h, hit: false });
+
+  // Reward pickups, floating in an arc a bit after the obstacle (or above it)
+  if (r() < 0.65) {
+    const pnames = Object.keys(PICKUP_TYPES);
+    const ptype = r() < 0.15 ? 'jasmine' : pnames[Math.floor(r() * 2)];
+    const pd = PICKUP_TYPES[ptype];
+    const jumpOver = def.action === 'jump';
+    const count = 3;
+    for (let i = 0; i < count; i++) {
+      const px = x + def.w / 2 - 60 + i * 60;
+      const arc = jumpOver ? 100 + Math.sin((i / (count - 1)) * Math.PI) * 70 : 10;
+      state.entities.push({
+        kind: 'pickup',
+        type: ptype,
+        x: px,
+        y: arc,
+        w: pd.w,
+        h: pd.h,
+        points: pd.points,
+        taken: false,
+      });
+    }
+  }
+}
+
+export function difficulty(state) {
+  return Math.min(1, state.distance / 30000);
+}
+
+/**
+ * Advance the simulation by dt seconds (dt is clamped by the caller or here).
+ */
+export function step(state, rawDt) {
+  const dt = Math.min(Math.max(rawDt, 0), 0.05);
+  if (state.status !== 'running') return state;
+
+  state.time += dt;
+  state.events.length = 0;
+
+  // speed ramps up with time
+  const d = difficulty(state);
+  const targetSpeed = START_SPEED + (MAX_SPEED - START_SPEED) * d;
+  const slow = state.stumble > 0 ? 0.55 : 1;
+  state.speed += (targetSpeed - state.speed) * Math.min(1, dt * 2);
+  const v = state.speed * slow;
+
+  state.distance += v * dt;
+
+  // Player physics
+  const p = state.player;
+  if (!p.onGround) {
+    p.vy -= GRAVITY * dt;
+    p.y += p.vy * dt;
+    if (p.y <= 0) {
+      p.y = 0;
+      p.vy = 0;
+      p.onGround = true;
+      if (p.wantSlide) p.sliding = true;
+    }
+  }
+
+  if (state.invuln > 0) state.invuln = Math.max(0, state.invuln - dt);
+  if (state.stumble > 0) state.stumble = Math.max(0, state.stumble - dt);
+  if (state.roarCooldown > 0) state.roarCooldown -= dt;
+
+  // Tiger pressure: slowly closes in, faster later in the run.
+  state.gap -= (8 + 22 * d) * dt;
+
+  // Spawning
+  state.nextSpawn -= v * dt;
+  if (state.nextSpawn <= 0) {
+    spawn(state);
+    const minGap = 420 + 140 * (1 - d);
+    state.nextSpawn = minGap + state.rng() * 380 + v * 0.35;
+  }
+
+  // Move entities & collide
+  const pb = playerBox(state);
+  for (const e of state.entities) {
+    e.x -= v * dt;
+    if (e.kind === 'pickup') {
+      if (!e.taken && overlap(pb, entityBox(e))) {
+        e.taken = true;
+        state.pickups++;
+        state.score += e.points;
+        state.gap = Math.min(MAX_GAP, state.gap + PICKUP_BONUS);
+        state.events.push('pickup');
+      }
+    } else if (!e.hit && state.invuln <= 0 && overlap(pb, entityBox(e))) {
+      e.hit = true;
+      state.hits++;
+      state.gap -= HIT_PENALTY;
+      state.invuln = INVULN_TIME;
+      state.stumble = 0.45;
+      state.events.push('hit');
+    }
+  }
+  state.entities = state.entities.filter((e) => e.x + e.w > -120 && !e.taken);
+
+  state.score += (v * dt) / 10;
+
+  // The tiger roars when it gets close
+  if (state.gap < 150 && state.roarCooldown <= 0) {
+    state.events.push('roar');
+    state.roarCooldown = 3;
+  }
+
+  if (state.gap <= CATCH_GAP) {
+    state.gap = CATCH_GAP;
+    state.status = 'over';
+    state.overReason = 'caught';
+    state.events.push('caught');
+  }
+  return state;
+}
+
+export function displayScore(state) {
+  return Math.floor(state.score);
+}
+
+export function loadBest(storage) {
+  try {
+    const n = parseInt(storage?.getItem('puli.best') ?? '0', 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveBest(storage, score) {
+  try {
+    const best = loadBest(storage);
+    if (score > best) {
+      storage.setItem('puli.best', String(score));
+      return score;
+    }
+    return best;
+  } catch {
+    return score;
+  }
+}
