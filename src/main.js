@@ -1,7 +1,9 @@
 import {
   createState, start, step, jump, setSlide, displayScore, loadBest, saveBest,
-  serialize, restore, MAX_GAP, CATCH_GAP, CHARACTERS, DEFAULT_CHARACTER, isCharacter,
+  serialize, restore, TICK, MAX_GAP, CATCH_GAP, CHARACTERS, DEFAULT_CHARACTER, isCharacter,
 } from './logic.js';
+import { startRun, submitRun, fetchBoard, leaderboardEnabled, savedName, saveName } from './net.js';
+import { createAnalytics } from './analytics.js';
 import { drawPreview } from './characters.js';
 import { advance, chase, nextStage } from './daynight.js';
 import { draw } from './render.js';
@@ -14,12 +16,16 @@ const el = {
   hud: $('hud'), menu: $('menu'), over: $('over'), touch: $('touch'), pause: $('pause'), countdown: $('countdown'),
   score: $('score'), best: $('best'), meter: $('meter'), fill: $('meter-fill'),
   finalScore: $('final-score'), finalBest: $('final-best'), mute: $('mute'),
+  board: $('board'), consent: $('consent'),
   pauseTitle: $('pause-title'), pauseMsg: $('pause-msg'), pauseScore: $('pause-score'),
 };
 
 const SAVE_KEY = 'puli.save';
 const CHAR_KEY = 'puli.char';
 const RESUME_COUNTDOWN = 3; // seconds shown before play continues
+
+const analytics = createAnalytics({ id: window.__GA_ID__ ?? import.meta.env?.VITE_GA_MEASUREMENT_ID });
+analytics.init();
 
 const audio = createAudio();
 const cards = [...document.querySelectorAll('.char')];
@@ -35,6 +41,10 @@ let shake = 0;
 let last = performance.now();
 let clock = 0; // animation clock; frozen while paused
 let sinceSave = 0;
+let acc = 0; // leftover frame time, simulated in fixed ticks
+let runToken = null; // server-signed start of the current run (null = offline / unranked)
+let lastRun = null; // the finished run, kept for submitting to the leaderboard
+let boardOn = false; // is the leaderboard available on this host?
 
 // pause handling
 let paused = false;
@@ -60,7 +70,7 @@ function selectChar(id, persist = true) {
   const chaser = CHARACTERS[id].chaserName;
   $('menu-sub').textContent = SUBS[id];
   $('chaser-label').textContent = `${chaser[0].toUpperCase()}${chaser.slice(1)} distance`;
-  if (persist) { try { localStorage.setItem(CHAR_KEY, id); } catch { /* ignore */ } }
+  if (persist) { try { localStorage.setItem(CHAR_KEY, id); } catch { /* ignore */ } analytics.track('character_select', { character: id }); }
 }
 for (const b of cards) b.addEventListener('click', () => selectChar(b.dataset.char));
 selectChar(selectedChar, false);
@@ -69,7 +79,7 @@ selectChar(selectedChar, false);
 function saveGame() {
   try {
     if (state.status !== 'running') return;
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ run: serialize(state), phaseTarget }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ run: serialize(state), phaseTarget, token: runToken }));
   } catch { /* storage full or unavailable: ignore */ }
 }
 function clearSave() {
@@ -80,7 +90,9 @@ function loadSave() {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     const s = raw && restore(raw.run);
     if (!s) return null;
-    return { state: s, phaseTarget: Number.isFinite(raw.phaseTarget) ? raw.phaseTarget : 0 };
+    const t = raw.token;
+    const token = t && Number.isFinite(t.issuedAt) && typeof t.sig === 'string' ? { issuedAt: t.issuedAt, sig: t.sig } : null;
+    return { state: s, phaseTarget: Number.isFinite(raw.phaseTarget) ? raw.phaseTarget : 0, token };
   } catch {
     return null;
   }
@@ -105,6 +117,7 @@ function pauseGame(reason) {
   audio.suspend();
   saveGame();
   showPause(reason === 'manual' ? 'Paused' : 'Game paused', 'Your run is safe. Score');
+  analytics.track('pause', { reason, character: state.character });
 }
 
 function startCountdown() {
@@ -114,6 +127,7 @@ function startCountdown() {
   el.countdown.hidden = false;
   el.countdown.textContent = String(RESUME_COUNTDOWN);
   audio.resume();
+  analytics.track('resume', { character: state.character });
 }
 
 function finishCountdown() {
@@ -136,8 +150,15 @@ function begin() {
   audio.unlock();
   hidePauseUi();
   clearSave();
-  state = createState(undefined, selectedChar);
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  state = createState(seed, selectedChar);
   start(state);
+  acc = 0;
+  runToken = null;
+  lastRun = null;
+  // ask the server to sign this run in the background; play starts immediately either way
+  if (boardOn) startRun(seed, selectedChar).then((t) => { if (state.seed === seed) runToken = t; });
+  analytics.track('game_start', { character: selectedChar, ranked: boardOn });
   // every replay moves the sky on to the next stage: day -> dusk -> night -> dawn -> day
   if (games > 0) phaseTarget = nextStage(phaseTarget);
   games++;
@@ -159,10 +180,16 @@ function finish() {
   el.best.textContent = best;
   el.over.hidden = false;
   el.touch.hidden = true;
+  lastRun = { seed: state.seed, character: state.character, inputs: state.inputs, score: displayScore(state), token: runToken };
+  prepareSubmitForm();
+  analytics.track('game_over', {
+    character: state.character, score: displayScore(state), duration_s: Math.round(state.tick * TICK),
+    pickups: state.pickups, hits: state.hits, cause: state.overReason ?? 'caught',
+  });
 }
 
 function doJump() {
-  if (state.status === 'running' && !paused) jump(state);
+  if (state.status === 'running' && !paused && jump(state)) audio.play('jump');
 }
 
 // ---------- Page Visibility API ----------
@@ -184,6 +211,8 @@ window.addEventListener('pagehide', saveGame);
 // ---------- input ----------
 addEventListener('keydown', (e) => {
   const k = e.code;
+  if (e.target?.closest?.('input, textarea')) return; // typing a name: not game controls
+  if (!el.board.hidden) { if (k === 'Escape') closeBoard(); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(k)) e.preventDefault();
   if (e.repeat) return;
   if (k === 'Space' || k === 'ArrowUp' || k === 'KeyW') {
@@ -249,11 +278,16 @@ function frame(now) {
   if (!paused) clock += dt;
 
   if (playing) {
-    step(state, dt);
-    for (const ev of state.events) {
-      audio.play(ev, CHARACTERS[state.character].chaser);
-      if (ev === 'hit') shake = 14;
-      if (ev === 'caught') shake = 24;
+    // The simulation always advances in fixed ticks (see TICK) so every run can be replayed exactly.
+    acc += dt;
+    for (let n = 0; acc >= TICK && n < 12 && state.status === 'running'; n++) {
+      step(state, TICK);
+      acc -= TICK;
+      for (const ev of state.events) {
+        audio.play(ev, CHARACTERS[state.character].chaser);
+        if (ev === 'hit') shake = 14;
+        if (ev === 'caught') shake = 24;
+      }
     }
     if (state.status === 'running') {
       phaseTarget = advance(phaseTarget, dt);
@@ -262,6 +296,8 @@ function frame(now) {
     } else {
       finish();
     }
+  } else {
+    acc = 0;
   }
   phase = chase(phase, phaseTarget, dt);
   shake = Math.max(0, shake - dt * 60);
@@ -281,6 +317,8 @@ function frame(now) {
 const saved = loadSave();
 if (saved) {
   state = saved.state;
+  runToken = saved.token;
+  setSlide(state, false); // the keys are not held after a reload (recorded, so the run still replays exactly)
   selectChar(state.character, false);
   phaseTarget = phase = saved.phaseTarget;
   games = 1;
@@ -294,6 +332,97 @@ if (saved) {
 }
 requestAnimationFrame(frame);
 
+// ---------- leaderboard ----------
+const SELECTED = { bc: 'any', bp: 'all' };
+let boardSeq = 0;
+
+function setTabs(group, attr, value) {
+  for (const b of $(group).querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset[attr] === value));
+}
+function row(cls, ...cells) {
+  const li = document.createElement('li');
+  li.className = cls;
+  for (const [c, text] of cells) { const sp = document.createElement('span'); sp.className = c; sp.textContent = text; li.append(sp); }
+  return li;
+}
+async function loadBoard() {
+  const seq = ++boardSeq;
+  const list = $('board-list');
+  list.replaceChildren(row('msg', ['nm', 'Loading…']));
+  $('board-me').textContent = '';
+  const data = await fetchBoard(SELECTED.bc, SELECTED.bp);
+  if (seq !== boardSeq) return; // a newer request replaced this one
+  if (!data.enabled) {
+    list.replaceChildren(row('msg', ['nm', data.error ? 'Could not load the leaderboard. Try again later.' : 'The leaderboard is not available here yet.']));
+    return;
+  }
+  if (!data.entries.length) list.replaceChildren(row('msg', ['nm', 'No scores yet. Be the first!']));
+  else list.replaceChildren(...data.entries.map((e) => row(e.you ? 'you' : '', ['rk', `#${e.rank}`], ['nm', e.name], ['sc', String(e.score)])));
+  $('board-me').textContent = data.me ? `Your best here: #${data.me.rank} with ${data.me.score}` : '';
+}
+function openBoard(character = 'any') {
+  SELECTED.bc = character;
+  setTabs('board-chars', 'bc', SELECTED.bc);
+  setTabs('board-periods', 'bp', SELECTED.bp);
+  el.board.hidden = false;
+  analytics.track('leaderboard_view', { character, period: SELECTED.bp });
+  loadBoard();
+}
+function closeBoard() { el.board.hidden = true; boardSeq++; }
+$('open-board').addEventListener('click', () => openBoard('any'));
+$('open-board-over').addEventListener('click', () => openBoard(lastRun?.character ?? 'any'));
+$('board-close').addEventListener('click', closeBoard);
+$('board-chars').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { SELECTED.bc = b.dataset.bc; setTabs('board-chars', 'bc', SELECTED.bc); loadBoard(); } });
+$('board-periods').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { SELECTED.bp = b.dataset.bp; setTabs('board-periods', 'bp', SELECTED.bp); loadBoard(); } });
+
+// ---------- submitting a score ----------
+const setStatus = (text, kind = '') => { const n = $('submit-status'); n.textContent = text; n.className = `status ${kind}`; };
+
+function prepareSubmitForm() {
+  const form = $('submit-form');
+  const canRank = boardOn && lastRun?.token;
+  form.hidden = !canRank;
+  $('name-input').value = savedName();
+  $('submit-score').disabled = false;
+  if (canRank) setStatus('');
+  else setStatus(boardOn ? 'Ranked score unavailable for this run (offline when it started).' : '', '');
+}
+
+$('submit-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!lastRun?.token) return;
+  const name = $('name-input').value.trim();
+  if (name.length < 2) { setStatus('Please enter a name (2-16 characters).', 'err'); return; }
+  $('submit-score').disabled = true;
+  setStatus('Checking your run…');
+  const res = await submitRun({ ...lastRun, name });
+  analytics.track('score_submit', { character: lastRun.character, score: lastRun.score, ok: res.ok });
+  if (res.ok) {
+    saveName(name);
+    const r = res.ranks;
+    setStatus(`Ranked! #${r.day} today · #${r.week} this week · #${r.all} all-time`, 'ok');
+    $('submit-form').hidden = true;
+    lastRun = { ...lastRun, token: null };
+  } else {
+    setStatus(res.error, 'err');
+    $('submit-score').disabled = res.error?.includes('already') || false;
+  }
+});
+
+// ---------- analytics consent ----------
+function syncConsentUi() {
+  el.consent.hidden = !analytics.needsAnswer();
+  $('cookie-settings').hidden = !analytics.enabled;
+}
+$('consent-yes').addEventListener('click', () => { analytics.grant(); syncConsentUi(); analytics.track('consent_granted'); });
+$('consent-no').addEventListener('click', () => { analytics.deny(); syncConsentUi(); });
+$('cookie-settings').addEventListener('click', () => { el.consent.hidden = false; });
+syncConsentUi();
+
+$('open-board').hidden = true; // shown once we know the server is there
+$('open-board-over').hidden = true;
+leaderboardEnabled().then((on) => { boardOn = on; $('open-board').hidden = !on; $('open-board-over').hidden = !on; });
+
 // Hooks used by the end-to-end tests.
 window.__tigerGame = {
   get state() { return state; },
@@ -301,6 +430,8 @@ window.__tigerGame = {
   get countdown() { return countdown; },
   get phase() { return phase; },
   get selectedChar() { return selectedChar; },
+  get lastRun() { return lastRun; },
+  get runToken() { return runToken; },
   get phaseTarget() { return phaseTarget; },
   setPhase(p) { phaseTarget = phase = p; },
 };

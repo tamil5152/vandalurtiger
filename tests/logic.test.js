@@ -3,7 +3,7 @@ import {
   createState, start, step, jump, setSlide, spawn, overlap, playerBox, entityBox,
   mulberry32, loadBest, saveBest, displayScore,
   START_GAP, MAX_GAP, CATCH_GAP, HIT_PENALTY, INVULN_TIME, GROUND_Y, PLAYER_X,
-  START_SPEED, MAX_SPEED, OBSTACLE_TYPES, serialize, restore, CHARACTERS, isCharacter, DEFAULT_CHARACTER,
+  START_SPEED, MAX_SPEED, OBSTACLE_TYPES, serialize, restore, replay, verifyRun, TICK, CHARACTERS, isCharacter, DEFAULT_CHARACTER,
 } from '../src/logic.js';
 
 const running = (seed = 1) => { const s = createState(seed); start(s); return s; };
@@ -222,43 +222,84 @@ describe('best score storage', () => {
   });
 });
 
-describe('save and resume (reload / tab switch)', () => {
-  it('a run survives a JSON round trip and continues identically', () => {
+describe('replay, save and resume (reload / tab switch)', () => {
+  it('is deterministic: the same seed and inputs always give the same run', () => {
+    const play = () => {
+      const s = createState(5, 'man'); start(s);
+      for (let i = 0; i < 4000 && s.status === 'running'; i++) { if (i % 250 === 100) jump(s); step(s, TICK); }
+      return s;
+    };
+    const a = play(), b = play();
+    expect(b.score).toBe(a.score);
+    expect(b.tick).toBe(a.tick);
+    expect(b.distance).toBe(a.distance);
+  });
+  it('replaying the recorded inputs reproduces the run exactly', () => {
+    const s = createState(9, 'lady'); start(s);
+    for (let i = 0; i < 6000 && s.status === 'running'; i++) {
+      if (i % 200 === 50) jump(s);
+      if (i % 700 === 400) setSlide(s, true);
+      if (i % 700 === 560) setSlide(s, false);
+      step(s, TICK);
+    }
+    const r = replay({ seed: 9, character: 'lady', inputs: s.inputs });
+    expect(r.status).toBe(s.status);
+    expect(r.tick).toBe(s.tick);
+    expect(r.score).toBe(s.score);
+    expect(r.gap).toBe(s.gap);
+    expect(r.entities).toEqual(s.entities);
+    expect(r.inputs).toEqual(s.inputs);
+  });
+  it('records only real inputs, with the tick they happened on', () => {
+    const s = createState(1, 'man'); start(s);
+    step(s, TICK); step(s, TICK);
+    jump(s);
+    expect(jump(s)).toBe(false); // in the air: ignored and not recorded
+    setSlide(s, true);
+    expect(s.inputs).toEqual([[2, 1], [2, 2]]);
+  });
+  it('a run survives a JSON round trip and resumes where it was', () => {
     const a = running(5);
-    run(a, 2.5); // obstacles on screen, tiger still far
+    for (let i = 0; i < 300; i++) { if (i === 120) jump(a); step(a, TICK); } // obstacles on screen, tiger still far
     const snap = JSON.parse(JSON.stringify(serialize(a)));
     const b = restore(snap);
     expect(b).not.toBeNull();
     expect(b.status).toBe('running');
-    expect(b.distance).toBeCloseTo(a.distance);
-    expect(b.score).toBeCloseTo(a.score);
-    expect(b.entities.length).toBe(a.entities.length);
-    // same random stream afterwards => same obstacles spawn
-    run(a, 6); run(b, 6);
+    expect(b.tick).toBe(a.tick);
+    expect(b.distance).toBe(a.distance);
+    expect(b.score).toBe(a.score);
+    expect(b.entities).toEqual(a.entities);
+    for (let i = 0; i < 600; i++) { step(a, TICK); step(b, TICK); }
     expect(b.status).toBe(a.status);
-    expect(b.entities.map((e) => e.type)).toEqual(a.entities.map((e) => e.type));
-    expect(b.distance).toBeCloseTo(a.distance, 3);
-    expect(b.gap).toBeCloseTo(a.gap, 3);
+    expect(b.distance).toBe(a.distance);
+    expect(b.gap).toBe(a.gap);
   });
   it('rejects missing, finished or corrupted snapshots', () => {
     expect(restore(null)).toBeNull();
     expect(restore({})).toBeNull();
     const snap = serialize(running(1));
-    expect(restore({ ...snap, status: 'over' })).toBeNull();
-    expect(restore({ ...snap, gap: 'x' })).toBeNull();
-    expect(restore({ ...snap, entities: [{ kind: 'obstacle', x: NaN, y: 0, w: 1, h: 1 }] })).toBeNull();
-    expect(restore({ ...snap, v: 2 })).toBeNull();
+    expect(restore({ ...snap, v: 1 })).toBeNull();
+    expect(restore({ ...snap, character: 'nope' })).toBeNull();
+    expect(restore({ ...snap, tick: -1 })).toBeNull();
+    expect(restore({ ...snap, inputs: [[5, 9]] })).toBeNull();
+    expect(restore({ ...snap, inputs: [[9, 1], [3, 1]] })).toBeNull(); // out of order
+    expect(restore({ ...snap, tick: 9e9 })).toBeNull();
+    // a snapshot that claims more ticks than the run actually survives
+    expect(restore({ ...snap, tick: 120 * 60 * 20 })).toBeNull();
   });
-  it('keeps the tiger from instantly catching you on resume', () => {
-    const snap = serialize(running(1));
-    snap.gap = CATCH_GAP - 10;
-    expect(restore(snap).gap).toBeGreaterThan(CATCH_GAP);
+  it('verifyRun accepts a finished run and rejects unfinished or malformed ones', () => {
+    const s = running(8);
+    while (s.status === 'running') step(s, TICK);
+    const ok = verifyRun({ seed: 8, character: 'man', inputs: s.inputs });
+    expect(ok.valid).toBe(true);
+    expect(ok.score).toBe(displayScore(s));
+    expect(verifyRun({ seed: 8, character: 'man', inputs: 'x' }).valid).toBe(false);
+    expect(verifyRun({ seed: 'a', character: 'man', inputs: [] }).valid).toBe(false);
   });
   it('time does not pass when the caller stops stepping (paused)', () => {
     const s = running(2); run(s, 2);
     const d = s.distance;
-    // a hidden tab simply stops calling step(); a huge dt afterwards is clamped
-    step(s, 30);
+    step(s, 30); // a huge dt (hidden tab) is clamped
     expect(s.distance - d).toBeLessThan(380 * 0.06);
   });
 });
@@ -325,6 +366,5 @@ describe('character selection', () => {
     const snap = JSON.parse(JSON.stringify(serialize(runningAs('tiger'))));
     expect(snap.character).toBe('tiger');
     expect(restore(snap).character).toBe('tiger');
-    expect(restore({ ...snap, character: 'nope' }).character).toBe(DEFAULT_CHARACTER);
   });
 });

@@ -41,18 +41,33 @@
             <canvas width="260" height="130"></canvas><b>Tiger</b><small>Runs from the elephant</small>
           </button>
         </div>
-        <button id="play" class="big" type="button">RUN!</button>
+        <div class="menu-actions">
+          <button id="play" class="big" type="button">RUN!</button>
+          <button id="open-board" class="ghost" type="button">&#127942; Leaderboard</button>
+        </div>
         <ul class="how">
           <li><kbd>Space</kbd> / <kbd>↑</kbd> / tap to <b>jump</b> · <kbd>↓</kbd> / hold SLIDE to <b>duck</b></li>
           <li>Pick a runner with <kbd>←</kbd> <kbd>→</kbd> · grab coconuts 🥥, bananas 🍌 &amp; malli 🌼 to keep the chaser away</li>
         </ul>
+        <button id="cookie-settings" class="link tiny" type="button" hidden>Cookie settings</button>
       </section>
 
       <section id="over" class="screen" data-screen="over" hidden>
         <h2 id="over-title">The tiger caught you!</h2>
         <p class="sub">Better luck next time, machan.</p>
         <p class="final">Score <b id="final-score">0</b> · Best <b id="final-best">0</b></p>
-        <button id="again" class="big" type="button">RUN AGAIN</button>
+        <form id="submit-form" class="submit" autocomplete="off" hidden>
+          <label for="name-input">Your name for the leaderboard</label>
+          <div class="row">
+            <input id="name-input" type="text" maxlength="16" minlength="2" placeholder="e.g. Tamil Tiger" spellcheck="false" />
+            <button id="submit-score" class="small-btn" type="submit">Submit score</button>
+          </div>
+        </form>
+        <p id="submit-status" class="status" role="status" aria-live="polite"></p>
+        <div class="menu-actions">
+          <button id="again" class="big" type="button">RUN AGAIN</button>
+          <button id="open-board-over" class="ghost" type="button">&#127942; Leaderboard</button>
+        </div>
       </section>
 
       <div id="touch" hidden>
@@ -60,12 +75,34 @@
         <button id="btn-jump" type="button">JUMP</button>
       </div>
 
+      <section id="board" class="screen" hidden aria-label="Leaderboard">
+        <h2>Leaderboard</h2>
+        <div class="tabs" id="board-chars" role="tablist" aria-label="Character">
+          <button type="button" role="tab" data-bc="any" aria-selected="true">All</button>
+          <button type="button" role="tab" data-bc="man" aria-selected="false">Man</button>
+          <button type="button" role="tab" data-bc="lady" aria-selected="false">Lady</button>
+          <button type="button" role="tab" data-bc="tiger" aria-selected="false">Tiger</button>
+        </div>
+        <div class="tabs" id="board-periods" role="tablist" aria-label="Period">
+          <button type="button" role="tab" data-bp="day" aria-selected="false">Today</button>
+          <button type="button" role="tab" data-bp="week" aria-selected="false">This week</button>
+          <button type="button" role="tab" data-bp="all" aria-selected="true">All time</button>
+        </div>
+        <ol id="board-list" class="board-list"></ol>
+        <p id="board-me" class="status"></p>
+        <button id="board-close" class="ghost dark" type="button">Close</button>
+      </section>
+
       <section id="pause" class="screen dim" hidden>
         <h2 id="pause-title">Paused</h2>
         <p class="sub" id="pause-msg">Your run is safe. Score <b id="pause-score">0</b></p>
         <button id="resume" class="big" type="button">RESUME</button>
         <button id="restart" class="link" type="button">Start a new run instead</button>
       </section>
+      <div id="consent" hidden role="dialog" aria-label="Analytics consent">
+        <p>We use Google Analytics to count visits and see which characters people pick. No ads, no personal data.</p>
+        <div><button id="consent-yes" type="button">Accept</button><button id="consent-no" type="button" class="no">No thanks</button></div>
+      </div>
       <div id="countdown" hidden aria-live="polite">3</div>
     </div>
   </main>

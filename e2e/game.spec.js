@@ -258,3 +258,150 @@ test('a resumed run keeps its character', async ({ page }) => {
   await expect(page.locator('#pause-title')).toHaveText('Welcome back!');
   expect(await page.evaluate(() => window.__tigerGame.state.character)).toBe('lady');
 });
+
+// ---- global leaderboard (runs against the local API with an in-memory store) ----
+async function playUntilCaught(page) {
+  await page.click('#play');
+  // no input: the tiger catches you naturally after a few seconds. (A real, un-hacked run so the server can replay it.)
+  await expect(page.locator('#over')).toBeVisible({ timeout: 45_000 });
+}
+
+test('leaderboard: play, submit a score, see it ranked', async ({ page }) => {
+  test.setTimeout(90_000);
+  await expect(page.locator('#open-board')).toBeVisible(); // API is available
+  await playUntilCaught(page);
+  await expect(page.locator('#submit-form')).toBeVisible();
+  const score = Number(await page.textContent('#final-score'));
+  await page.fill('#name-input', 'E2E Runner');
+  await page.click('#submit-score');
+  await expect(page.locator('#submit-status')).toContainText('Ranked!', { timeout: 15_000 });
+  await page.click('#open-board-over');
+  const mine = page.locator('#board-list li.you');
+  await expect(mine).toContainText('E2E Runner');
+  await expect(mine).toContainText(String(score));
+  await expect(page.locator('#board-me')).toContainText('Your best here');
+  // tabs: this run was a Man run, so it is on the Man and "any" boards but not the Tiger board
+  await page.click('[data-bc="tiger"]');
+  await expect(page.locator('#board-list')).not.toContainText('E2E Runner');
+  await page.click('[data-bc="man"]');
+  await expect(page.locator('#board-list')).toContainText('E2E Runner');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#board')).toBeHidden();
+  // the name is remembered next time
+  await page.click('#again');
+  expect(await page.evaluate(() => localStorage.getItem('puli.name'))).toBe('E2E Runner');
+});
+
+test('leaderboard: space bar types in the name box instead of restarting the game', async ({ page }) => {
+  test.setTimeout(90_000);
+  await playUntilCaught(page);
+  await page.fill('#name-input', '');
+  await page.focus('#name-input');
+  await page.keyboard.type('Two Words');
+  await expect(page.locator('#name-input')).toHaveValue('Two Words');
+  await expect(page.locator('#over')).toBeVisible();
+});
+
+test('leaderboard: the server rejects a doctored run and a reused run', async ({ page }) => {
+  test.setTimeout(90_000);
+  await playUntilCaught(page);
+  const run = await page.evaluate(() => ({ ...window.__tigerGame.lastRun }));
+  const post = (body) => page.evaluate(async (b) => {
+    const r = await fetch('/api/score', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    return { status: r.status, body: await r.json() };
+  }, body);
+  const base = { seed: run.seed, character: run.character, issuedAt: run.token.issuedAt, sig: run.token.sig, name: 'Cheater', playerId: 'e2e-player-0001', claimed: run.score };
+  // doctored: claim a huge score with the real recording
+  expect((await post({ ...base, inputs: run.inputs, claimed: run.score + 99999 })).status).toBe(422);
+  // doctored: a different recording (one extra jump at tick 0)
+  const bad = await post({ ...base, sig: run.token.sig, inputs: [[0, 1], ...run.inputs], claimed: run.score });
+  expect([409, 422]).toContain(bad.status); // already consumed or mismatching, never accepted
+  // the genuine submission still works exactly once
+  const first = await post({ ...base, inputs: run.inputs });
+  expect([200, 409]).toContain(first.status);
+  expect((await post({ ...base, inputs: run.inputs })).status).toBe(409);
+});
+
+test('leaderboard button is hidden when there is no API (plain static host)', async ({ page }) => {
+  await page.route('**/api/**', (r) => r.fulfill({ status: 404, body: 'not found' }));
+  await page.reload();
+  await expect(page.locator('#open-board')).toBeHidden();
+  await page.click('#play');
+  expect(await page.evaluate(() => window.__tigerGame.runToken)).toBeNull();
+  await page.evaluate(() => { window.__tigerGame.state.gap = 51; });
+  await expect(page.locator('#over')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('#submit-form')).toBeHidden();
+});
+
+// ---- fixed time step ----
+test('the game records inputs and ticks (needed for server-side verification)', async ({ page }) => {
+  await page.click('#play');
+  await page.keyboard.press('Space');
+  await expect.poll(() => page.evaluate(() => window.__tigerGame.state.inputs.length)).toBeGreaterThan(0);
+  const s = await page.evaluate(() => ({ tick: window.__tigerGame.state.tick, first: window.__tigerGame.state.inputs[0] }));
+  expect(s.first[1]).toBe(1);
+  expect(s.first[0]).toBeLessThanOrEqual(s.tick);
+});
+
+// ---- Google Analytics ----
+test.describe('Google Analytics', () => {
+  test('no Measurement ID: no banner, nothing sent to Google', async ({ page }) => {
+    const requests = [];
+    page.on('request', (r) => { if (r.url().includes('googletagmanager')) requests.push(r.url()); });
+    await expect(page.locator('#consent')).toBeHidden();
+    await expect(page.locator('#cookie-settings')).toBeHidden();
+    await page.click('#play');
+    await page.waitForTimeout(300);
+    expect(requests).toEqual([]);
+    expect(await page.evaluate(() => window.dataLayer)).toBeUndefined();
+  });
+
+  test.describe('with an ID configured', () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(() => { window.__GA_ID__ = 'G-TEST12345'; });
+      await page.route('https://www.googletagmanager.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+      await page.reload();
+    });
+
+    test('asks for consent and sends nothing until accepted', async ({ page }) => {
+      const requests = [];
+      page.on('request', (r) => { if (r.url().includes('googletagmanager')) requests.push(r.url()); });
+      await expect(page.locator('#consent')).toBeVisible();
+      await page.click('#play');
+      await page.waitForTimeout(300);
+      expect(requests).toEqual([]);
+      expect(await page.evaluate(() => window.dataLayer)).toBeUndefined();
+    });
+
+    test('after Accept: loads gtag and reports game events', async ({ page }) => {
+      const req = page.waitForRequest((r) => r.url().includes('googletagmanager.com/gtag/js?id=G-TEST12345'));
+      await page.click('#consent-yes');
+      await req;
+      await expect(page.locator('#consent')).toBeHidden();
+      await page.click('[data-char="lady"]');
+      await page.click('#play');
+      await page.evaluate(() => { window.__tigerGame.state.gap = 51; });
+      await expect(page.locator('#over')).toBeVisible({ timeout: 5000 });
+      const events = await page.evaluate(() => window.dataLayer.map((a) => Array.from(a)).filter((a) => a[0] === 'event'));
+      const names = events.map((e) => e[1]);
+      expect(names).toEqual(expect.arrayContaining(['consent_granted', 'character_select', 'game_start', 'game_over']));
+      const over = events.find((e) => e[1] === 'game_over')[2];
+      expect(over).toMatchObject({ character: 'lady', cause: 'caught' });
+      expect(over.score).toBeGreaterThanOrEqual(0);
+    });
+
+    test('after "No thanks": nothing is sent, and it is remembered', async ({ page }) => {
+      const requests = [];
+      page.on('request', (r) => { if (r.url().includes('googletagmanager')) requests.push(r.url()); });
+      await page.click('#consent-no');
+      await page.click('#play');
+      await page.waitForTimeout(300);
+      expect(requests).toEqual([]);
+      await page.evaluate(() => { window.__tigerGame.state.gap = 51; }); // finish the run so a reload shows the menu
+      await expect(page.locator('#over')).toBeVisible({ timeout: 5000 });
+      await page.reload();
+      await expect(page.locator('#consent')).toBeHidden();
+      await expect(page.locator('#cookie-settings')).toBeVisible();
+    });
+  });
+});

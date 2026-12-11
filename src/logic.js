@@ -9,6 +9,10 @@ export const PLAYER_W = 38;
 export const STAND_H = 92;
 export const SLIDE_H = 44;
 
+/** The simulation always advances in fixed ticks so a run can be replayed exactly (leaderboard check). */
+export const TICK = 1 / 120;
+export const MAX_RUN_TICKS = 120 * 60 * 30; // a ranked run can last at most 30 minutes
+
 export const GRAVITY = 2400;
 export const JUMP_V = 1000;
 
@@ -80,6 +84,8 @@ export function createState(seed = Date.now(), character = DEFAULT_CHARACTER) {
     character: isCharacter(character) ? character : DEFAULT_CHARACTER,
     rng: mulberry32(seed),
     status: 'ready', // ready | running | over
+    tick: 0, // number of fixed ticks simulated so far
+    inputs: [], // [tick, code] for every player input: 1 jump, 2 slide down, 3 slide up
     time: 0,
     distance: 0,
     score: 0,
@@ -98,6 +104,10 @@ export function createState(seed = Date.now(), character = DEFAULT_CHARACTER) {
   };
 }
 
+export const INPUT_JUMP = 1;
+export const INPUT_SLIDE_ON = 2;
+export const INPUT_SLIDE_OFF = 3;
+
 export function start(state) {
   if (state.status === 'ready') state.status = 'running';
 }
@@ -110,6 +120,7 @@ export function jump(state) {
   p.onGround = false;
   p.sliding = false;
   state.events.push('jump');
+  state.inputs.push([state.tick, INPUT_JUMP]);
   return true;
 }
 
@@ -117,6 +128,7 @@ export function setSlide(state, on) {
   const p = state.player;
   p.wantSlide = !!on;
   if (state.status !== 'running') return;
+  state.inputs.push([state.tick, on ? INPUT_SLIDE_ON : INPUT_SLIDE_OFF]);
   if (on && p.onGround) p.sliding = true;
   if (!on) p.sliding = false;
   // Pressing slide in mid air makes you drop faster
@@ -174,7 +186,7 @@ export function spawn(state) {
     const count = 3;
     for (let i = 0; i < count; i++) {
       const px = x + def.w / 2 - 60 + i * 60;
-      const arc = jumpOver ? 100 + Math.sin((i / (count - 1)) * Math.PI) * 70 : 10;
+      const arc = jumpOver ? 100 + [0, 1, 0][i] * 70 : 10; // fixed values: no Math.sin so every JS engine agrees
       state.entities.push({
         kind: 'pickup',
         type: ptype,
@@ -200,6 +212,7 @@ export function step(state, rawDt) {
   const dt = Math.min(Math.max(rawDt, 0), 0.05);
   if (state.status !== 'running') return state;
 
+  state.tick++;
   state.time += dt;
   state.events.length = 0;
 
@@ -306,46 +319,70 @@ export function saveBest(storage, score) {
   }
 }
 
-// ---------- save / resume ----------
+// ---------- replay, save & resume ----------
 
-const SCALARS = [
-  'seed', 'time', 'distance', 'score', 'pickups', 'hits', 'speed', 'gap',
-  'invuln', 'stumble', 'nextSpawn', 'roarCooldown',
-];
-
-/** Plain-JSON snapshot of a run so it can survive a page reload. */
-export function serialize(state) {
-  const snap = { v: 1, status: state.status, character: state.character, rngState: state.rng.getState() };
-  for (const k of SCALARS) snap[k] = state[k];
-  snap.player = { ...state.player };
-  snap.entities = state.entities.map((e) => ({ ...e }));
-  return snap;
+/** Apply one recorded input. */
+export function applyInput(state, code) {
+  if (code === INPUT_JUMP) jump(state);
+  else if (code === INPUT_SLIDE_ON) setSlide(state, true);
+  else if (code === INPUT_SLIDE_OFF) setSlide(state, false);
 }
 
-const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
+/**
+ * Re-run a game from its seed and recorded inputs. Because the simulation is deterministic and fixed-step this
+ * reproduces the original run exactly. Used by the server to verify ranked scores and by the client to resume a
+ * run after a page reload.
+ *  - untilTick: stop after this many ticks (resume); otherwise run until the run ends or maxTicks.
+ */
+export function replay({ seed, character, inputs }, { maxTicks = MAX_RUN_TICKS, untilTick = null } = {}) {
+  const s = createState(seed, character);
+  start(s);
+  let i = 0;
+  const limit = untilTick === null ? maxTicks : Math.min(untilTick, maxTicks);
+  while (s.status === 'running' && s.tick < limit) {
+    while (i < inputs.length && inputs[i][0] <= s.tick) applyInput(s, inputs[i++][1]);
+    step(s, TICK);
+  }
+  // inputs issued after the last simulated tick (e.g. the pause that released the slide key)
+  if (s.status === 'running') while (i < inputs.length && inputs[i][0] <= s.tick) applyInput(s, inputs[i++][1]);
+  return s;
+}
 
-/** Rebuild a state from a snapshot. Returns null when the snapshot is missing or invalid. */
+const isInt = (n) => Number.isInteger(n) && n >= 0;
+
+/** Check the shape of an untrusted recorded run (from localStorage or from a client). */
+export function validInputs(inputs, maxLen = 60000) {
+  if (!Array.isArray(inputs) || inputs.length > maxLen) return false;
+  let prev = 0;
+  for (const it of inputs) {
+    if (!Array.isArray(it) || it.length !== 2 || !isInt(it[0]) || ![1, 2, 3].includes(it[1])) return false;
+    if (it[0] < prev || it[0] > MAX_RUN_TICKS) return false;
+    prev = it[0];
+  }
+  return true;
+}
+
+/** Small, JSON-safe description of a run in progress: seed + character + inputs. */
+export function serialize(state) {
+  return { v: 2, seed: state.seed, character: state.character, tick: state.tick, inputs: state.inputs.map((x) => [...x]) };
+}
+
+/** Rebuild a running state from a snapshot by replaying it. Returns null for missing/invalid/finished runs. */
 export function restore(snap) {
   try {
-    if (!snap || snap.v !== 1 || snap.status !== 'running') return null;
-    if (!SCALARS.every((k) => isNum(snap[k])) || !isNum(snap.rngState)) return null;
-    const p = snap.player;
-    if (!p || !['y', 'vy'].every((k) => isNum(p[k]))) return null;
-    if (!Array.isArray(snap.entities)) return null;
-    for (const e of snap.entities) {
-      if (!e || !['x', 'y', 'w', 'h'].every((k) => isNum(e[k])) || !['obstacle', 'pickup'].includes(e.kind)) return null;
-    }
-    const s = createState(snap.seed, snap.character);
-    for (const k of SCALARS) s[k] = snap[k];
-    s.status = 'running';
-    s.gap = Math.min(MAX_GAP, Math.max(CATCH_GAP + 1, s.gap));
-    s.player = {
-      y: Math.max(0, p.y), vy: p.vy, onGround: p.y <= 0, sliding: false, wantSlide: false,
-    };
-    s.entities = snap.entities.map((e) => ({ ...e }));
-    s.rng.setState(snap.rngState);
-    return s;
+    if (!snap || snap.v !== 2 || !Number.isFinite(snap.seed) || !isInt(snap.tick) || snap.tick > MAX_RUN_TICKS) return null;
+    if (!isCharacter(snap.character) || !validInputs(snap.inputs)) return null;
+    const s = replay(snap, { untilTick: snap.tick });
+    return s.status === 'running' && s.tick === snap.tick ? s : null;
   } catch {
     return null;
   }
+}
+
+/** Result of replaying a finished run; `valid` only if the player really was caught. */
+export function verifyRun(run) {
+  if (!Number.isFinite(run?.seed) || !isCharacter(run?.character) || !validInputs(run?.inputs)) return { valid: false, reason: 'bad run data' };
+  const s = replay(run);
+  if (s.status !== 'over') return { valid: false, reason: 'run did not finish' };
+  return { valid: true, score: displayScore(s), ticks: s.tick, seconds: s.tick * TICK, pickups: s.pickups, distance: Math.round(s.distance) };
 }
