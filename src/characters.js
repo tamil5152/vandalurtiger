@@ -344,8 +344,10 @@ function tigerLeg(c, sx, sy, phase, front, far, gnd) {
 function drawTigerFigure(c, o) {
   const { phase, t } = o;
   const gnd = 0; // local coordinates: the ground is y = 0
-  const by = -78 + o.crouch + (o.air ? -4 : Math.sin(phase * 2) * 4); // body centre line
-  const spineTilt = o.air ? -3 : Math.sin(phase) * 3;
+  // suspension: the body rises while the legs are gathered or fully stretched and sinks on contact
+  const by = -78 + o.crouch + (o.air ? -4 : Math.sin(phase * 2) * 6.5); // body centre line
+  const spineTilt = o.air ? -3 : Math.sin(phase) * 4.5;
+  const pitch = o.air ? -0.04 : Math.sin(phase + 0.6) * 0.05; // the whole body rocks nose-up / nose-down
   // leg timing: a gallop (bound) on the ground, outstretched "flying gallop" in the air
   const P = o.air
     ? { nf: Math.PI / 2 + 0.55, ff: Math.PI / 2 + 0.25, nh: 0.35, fh: 0.65 }
@@ -354,6 +356,7 @@ function drawTigerFigure(c, o) {
   c.translate(o.x, o.ground);
   c.scale(o.scale, o.scale);
   if (o.tilt) c.rotate(o.tilt);
+  c.translate(-92, by); c.rotate(pitch); c.translate(92, -by); // pivot about the middle of the body
 
   // ground shadow
   c.fillStyle = 'rgba(0,0,0,0.25)';
@@ -705,6 +708,17 @@ function drawElephantFigure(c, o) {
 }
 
 
+// ---------- dust kicked up by the feet (stateless: puffs drift back as the ground scrolls) ----------
+function dust(c, x, ground, dist, strength = 1, scale = 1) {
+  for (let i = 0; i < 7; i++) {
+    const u = ((dist * 0.85 + i * 36) % 252) / 252; // age 0..1
+    c.fillStyle = `rgba(196,156,104,${(1 - u) * 0.3 * strength})`;
+    c.beginPath();
+    c.arc(x - u * 190 * scale, ground - 3 - u * 24 * scale, (3.5 + u * 15) * scale, 0, TAU);
+    c.fill();
+  }
+}
+
 // ---------- public API ----------
 
 const chaserOpen = (state) => Math.max(0, Math.min(1, (260 - state.gap) / 190));
@@ -714,8 +728,10 @@ export function drawChaser(c, state, t, kind) {
   const x = PLAYER_X - tigerVisualGap(state.gap);
   const open = chaserOpen(state);
   if (kind === 'elephant') {
-    drawElephantFigure(c, { x, ground: GROUND_Y, phase: (state.distance / 36) % TAU, t, open });
+    dust(c, x - 165, GROUND_Y, state.distance, 1.5, 1.6);
+    drawElephantFigure(c, { x, ground: GROUND_Y, phase: (state.distance / 26) % TAU, t, open });
   } else {
+    dust(c, x - 135, GROUND_Y, state.distance, 1, 1);
     drawTigerFigure(c, { x, ground: GROUND_Y, scale: 1, phase: (state.distance / 32) % TAU, t, open, crouch: 0, air: false });
   }
 }
@@ -728,6 +744,7 @@ export function drawRunner(c, state, t, kind) {
     if (blink) c.globalAlpha = 0.45;
     const scale = 0.62;
     const air = !p.onGround;
+    if (!air) dust(c, PLAYER_X - 30, GROUND_Y, state.distance, 0.8, 0.6);
     drawTigerFigure(c, {
       x: PLAYER_X + 57, ground: GROUND_Y - p.y, scale,
       phase: (state.distance / (32 * scale)) % TAU, t,
@@ -737,6 +754,7 @@ export function drawRunner(c, state, t, kind) {
     });
     c.globalAlpha = 1;
   } else {
+    if (state.player.onGround && !state.player.sliding) dust(c, PLAYER_X - 12, GROUND_Y, state.distance, 0.7, 0.5);
     drawHuman(c, state, t, kind === 'lady' ? 'lady' : 'man');
   }
 }

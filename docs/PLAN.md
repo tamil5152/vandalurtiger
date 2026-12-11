@@ -1,6 +1,6 @@
 # Roadmap: global ranking, Google Analytics, realistic characters
 
-Status: **plan only, nothing below is implemented yet.**
+Status: sections 0, 1 and 2 are **implemented** (see `HOW_IT_WORKS.md`). Section 3 is **partly done**: motion and gait were improved in vector art; photographic assets are still needed for real realism.
 Suggested order: 0 → 2 → 1 → 3 (3 is independent and can run in parallel).
 
 ## 0. Foundation: deterministic, fixed-step simulation (needed for fair rankings)

@@ -31,6 +31,11 @@ walk while its ears flap and its trunk swings (it trumpets when close).
 - **Reload-safe:** the run is saved to `localStorage`, so reloading or a discarded mobile tab shows "Welcome back!" with a RESUME button instead of restarting. Finished games are not saved.
 - **Day/night cycle:** the sky drifts day → dusk → night → dawn while you play, and every replay moves on to the next stage.
 
+## Global leaderboard & analytics
+See [`docs/HOW_IT_WORKS.md`](docs/HOW_IT_WORKS.md) for how they work and the Vercel setup. In short:
+- Scores are verified by **replaying the run on the server**, stored in Upstash Redis. Needs `RUN_SIGNING_SECRET` plus the Upstash integration.
+- Google Analytics 4 loads only after consent and only if `VITE_GA_MEASUREMENT_ID` is set.
+
 ## Develop
 ```bash
 npm install
@@ -49,6 +54,8 @@ build command `npm run build`, output directory `dist`.
 - `src/daynight.js` – day/night cycle maths (phase, sky colours, darkness)
 - `src/characters.js` – man, lady, tiger and elephant artwork and gaits
 - `src/render.js` – canvas scene drawing
+- `src/net.js`, `src/analytics.js` – leaderboard client, Google Analytics wrapper
+- `api/` – Vercel serverless functions for the leaderboard (`api/_lib/` holds the logic and Redis store)
 - `src/audio.js` – synthesised sound effects
 - `src/main.js` – input, game loop, HUD
 - `tests/` – unit tests · `e2e/` – Playwright tests
