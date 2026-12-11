@@ -3,7 +3,7 @@ import {
   createState, start, step, jump, setSlide, spawn, overlap, playerBox, entityBox,
   mulberry32, loadBest, saveBest, displayScore,
   START_GAP, MAX_GAP, CATCH_GAP, HIT_PENALTY, INVULN_TIME, GROUND_Y, PLAYER_X,
-  START_SPEED, MAX_SPEED, OBSTACLE_TYPES,
+  START_SPEED, MAX_SPEED, OBSTACLE_TYPES, serialize, restore,
 } from '../src/logic.js';
 
 const running = (seed = 1) => { const s = createState(seed); start(s); return s; };
@@ -219,5 +219,46 @@ describe('best score storage', () => {
   });
   it('displayScore floors', () => {
     expect(displayScore({ score: 12.9 })).toBe(12);
+  });
+});
+
+describe('save and resume (reload / tab switch)', () => {
+  it('a run survives a JSON round trip and continues identically', () => {
+    const a = running(5);
+    run(a, 2.5); // obstacles on screen, tiger still far
+    const snap = JSON.parse(JSON.stringify(serialize(a)));
+    const b = restore(snap);
+    expect(b).not.toBeNull();
+    expect(b.status).toBe('running');
+    expect(b.distance).toBeCloseTo(a.distance);
+    expect(b.score).toBeCloseTo(a.score);
+    expect(b.entities.length).toBe(a.entities.length);
+    // same random stream afterwards => same obstacles spawn
+    run(a, 6); run(b, 6);
+    expect(b.status).toBe(a.status);
+    expect(b.entities.map((e) => e.type)).toEqual(a.entities.map((e) => e.type));
+    expect(b.distance).toBeCloseTo(a.distance, 3);
+    expect(b.gap).toBeCloseTo(a.gap, 3);
+  });
+  it('rejects missing, finished or corrupted snapshots', () => {
+    expect(restore(null)).toBeNull();
+    expect(restore({})).toBeNull();
+    const snap = serialize(running(1));
+    expect(restore({ ...snap, status: 'over' })).toBeNull();
+    expect(restore({ ...snap, gap: 'x' })).toBeNull();
+    expect(restore({ ...snap, entities: [{ kind: 'obstacle', x: NaN, y: 0, w: 1, h: 1 }] })).toBeNull();
+    expect(restore({ ...snap, v: 2 })).toBeNull();
+  });
+  it('keeps the tiger from instantly catching you on resume', () => {
+    const snap = serialize(running(1));
+    snap.gap = CATCH_GAP - 10;
+    expect(restore(snap).gap).toBeGreaterThan(CATCH_GAP);
+  });
+  it('time does not pass when the caller stops stepping (paused)', () => {
+    const s = running(2); run(s, 2);
+    const d = s.distance;
+    // a hidden tab simply stops calling step(); a huge dt afterwards is clamped
+    step(s, 30);
+    expect(s.distance - d).toBeLessThan(380 * 0.06);
   });
 });

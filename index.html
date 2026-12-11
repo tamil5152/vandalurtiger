@@ -49,6 +49,14 @@
         <button id="btn-slide" type="button">SLIDE</button>
         <button id="btn-jump" type="button">JUMP</button>
       </div>
+
+      <section id="pause" class="screen dim" hidden>
+        <h2 id="pause-title">Paused</h2>
+        <p class="sub" id="pause-msg">Your run is safe. Score <b id="pause-score">0</b></p>
+        <button id="resume" class="big" type="button">RESUME</button>
+        <button id="restart" class="link" type="button">Start a new run instead</button>
+      </section>
+      <div id="countdown" hidden aria-live="polite">3</div>
     </div>
   </main>
   <script type="module" src="/src/main.js"></script>

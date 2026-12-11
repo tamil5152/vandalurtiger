@@ -12,7 +12,12 @@ Everything is drawn procedurally on a canvas and sounds are synthesised with Web
 |---|---|---|
 | Jump  | `Space` / `↑` / `W` | tap screen or JUMP button |
 | Slide  | `↓` / `S` (hold) | hold SLIDE button |
-| Pause / Mute | `P` or `Esc` / `M` | 🔊 button |
+| Pause / resume · Mute | `P` or `Esc` · `M` | RESUME button · 🔊 button |
+
+## Pause, resume & day/night
+- **Page Visibility API:** switching tabs (or alt-tabbing away) pauses the run automatically. When you come back you get a 3-2-1 countdown and continue exactly where you left off. The tiger can't catch you while you're away.
+- **Reload-safe:** the run is saved to `localStorage`, so reloading or a discarded mobile tab shows "Welcome back!" with a RESUME button instead of restarting. Finished games are not saved.
+- **Day/night cycle:** the sky drifts day → dusk → night → dawn while you play, and every replay moves on to the next stage.
 
 ## Develop
 ```bash
@@ -29,6 +34,7 @@ build command `npm run build`, output directory `dist`.
 
 ## Layout
 - `src/logic.js` – pure, deterministic game rules (physics, spawning, collisions, tiger distance)
+- `src/daynight.js` – day/night cycle maths (phase, sky colours, darkness)
 - `src/render.js` – canvas drawing
 - `src/audio.js` – synthesised sound effects
 - `src/main.js` – input, game loop, HUD

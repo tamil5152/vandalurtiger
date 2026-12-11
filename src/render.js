@@ -1,5 +1,8 @@
 // Canvas renderer: everything is drawn procedurally, so there are no image assets to load.
 import { W, H, GROUND_Y, PLAYER_X, CATCH_GAP, STAND_H } from './logic.js';
+import { skyColors, darkness, glow, sunHeight, clamp01 } from './daynight.js';
+
+let NIGHT = 0; // current darkness (0..1), read by landscape pieces that light up at night
 
 const TAU = Math.PI * 2;
 
@@ -12,34 +15,71 @@ function wrapX(offset, period) {
   return -(((offset % period) + period) % period);
 }
 
-function drawSky(c, t) {
+const STARS = Array.from({ length: 70 }, (_, i) => {
+  const r = (n) => { const x = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); };
+  return { x: r(1) * W, y: r(2) * (GROUND_Y - 190), s: 0.6 + r(3) * 1.4, ph: r(4) * 6.28 };
+});
+
+function drawSky(c, t, phase) {
+  const sc = skyColors(phase);
   const g = c.createLinearGradient(0, 0, 0, GROUND_Y);
-  g.addColorStop(0, '#f6a23c');
-  g.addColorStop(0.55, '#ffcf70');
-  g.addColorStop(1, '#fff0c2');
+  g.addColorStop(0, sc.top);
+  g.addColorStop(0.55, sc.mid);
+  g.addColorStop(1, sc.bot);
   c.fillStyle = g;
   c.fillRect(0, 0, W, H);
-  // sun
-  c.fillStyle = 'rgba(255,245,200,0.35)';
-  c.beginPath();
-  c.arc(720, 170, 120, 0, TAU);
-  c.fill();
-  c.fillStyle = '#ffe9a0';
-  c.beginPath();
-  c.arc(720, 170, 70, 0, TAU);
-  c.fill();
-  // drifting birds
-  c.strokeStyle = '#7a3b12';
-  c.lineWidth = 2;
-  for (let i = 0; i < 4; i++) {
-    const bx = ((i * 260 + t * 22) % (W + 100)) - 50;
-    const by = 70 + i * 28 + Math.sin(t * 2 + i) * 6;
-    const f = Math.sin(t * 9 + i) * 5;
-    c.beginPath();
-    c.moveTo(bx - 10, by + f);
-    c.quadraticCurveTo(bx - 4, by - 5, bx, by);
-    c.quadraticCurveTo(bx + 4, by - 5, bx + 10, by + f);
-    c.stroke();
+
+  const night = NIGHT;
+  const h = sunHeight(phase);
+  const gl = glow(phase);
+
+  // stars
+  if (night > 0.05) {
+    c.fillStyle = '#fff';
+    for (const st of STARS) {
+      c.globalAlpha = night * (0.5 + 0.5 * Math.sin(t * 2 + st.ph));
+      c.fillRect(st.x, st.y, st.s, st.s);
+    }
+    c.globalAlpha = 1;
+  }
+
+  // sun: rises and sets along a vertical arc, turning orange near the horizon
+  const sunY = 120 + (1 - h) * 230;
+  if (sunY < GROUND_Y - 40) {
+    const warm = clamp01(gl * 1.2);
+    c.fillStyle = `rgba(255,${Math.round(235 - 110 * warm)},${Math.round(170 - 110 * warm)},0.3)`;
+    c.beginPath(); c.arc(720, sunY, 120, 0, TAU); c.fill();
+    c.fillStyle = `rgb(255,${Math.round(244 - 80 * warm)},${Math.round(190 - 100 * warm)})`;
+    c.beginPath(); c.arc(720, sunY, 62, 0, TAU); c.fill();
+  }
+  // moon: opposite arc, with soft glow and craters
+  const moonY = 120 + (1 + h) * 230;
+  if (moonY < GROUND_Y - 40) {
+    c.fillStyle = 'rgba(200,220,255,0.18)';
+    c.beginPath(); c.arc(250, moonY, 78, 0, TAU); c.fill();
+    c.fillStyle = '#f1f0e0';
+    c.beginPath(); c.arc(250, moonY, 40, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(160,160,140,0.35)';
+    for (const [dx, dy, r] of [[-12, -8, 8], [10, 6, 10], [-4, 16, 5]]) { c.beginPath(); c.arc(250 + dx, moonY + dy, r, 0, TAU); c.fill(); }
+  }
+
+  // birds by day, fading out as night falls
+  const birdA = 1 - night;
+  if (birdA > 0.02) {
+    c.strokeStyle = '#3d2410';
+    c.globalAlpha = birdA;
+    c.lineWidth = 2;
+    for (let i = 0; i < 4; i++) {
+      const bx = ((i * 260 + t * 22) % (W + 100)) - 50;
+      const by = 70 + i * 28 + Math.sin(t * 2 + i) * 6;
+      const f = Math.sin(t * 9 + i) * 5;
+      c.beginPath();
+      c.moveTo(bx - 10, by + f);
+      c.quadraticCurveTo(bx - 4, by - 5, bx, by);
+      c.quadraticCurveTo(bx + 4, by - 5, bx + 10, by + f);
+      c.stroke();
+    }
+    c.globalAlpha = 1;
   }
 }
 
@@ -71,7 +111,7 @@ function drawGopuram(c, x, base, s) {
     c.fillStyle = '#e8c07a';
     c.fillRect(-w / 2, y, w, 3 * s);
     // little windows
-    c.fillStyle = '#5a1f10';
+    c.fillStyle = NIGHT > 0.15 ? `rgba(255,205,100,${0.35 + 0.65 * NIGHT})` : '#5a1f10';
     const n = Math.max(2, 6 - i);
     for (let k = 0; k < n; k++) {
       c.fillRect(-w / 2 + ((k + 0.5) * w) / n - 4 * s, y + 8 * s, 8 * s, 11 * s);
@@ -824,6 +864,18 @@ function drawTiger(c, state, t) {
   c.restore();
 }
 
+let layerCanvas = null;
+let layerCtx = null;
+function getLayer() {
+  if (!layerCanvas) {
+    layerCanvas = document.createElement('canvas');
+    layerCanvas.width = W;
+    layerCanvas.height = H;
+    layerCtx = layerCanvas.getContext('2d');
+  }
+  return layerCtx;
+}
+
 /** Draws one frame. `fx` carries visual-only data (shake). */
 export function draw(c, state, t, fx = {}) {
   const dist = state.distance;
@@ -831,12 +883,24 @@ export function draw(c, state, t, fx = {}) {
   if (fx.shake > 0) {
     c.translate((Math.random() - 0.5) * fx.shake, (Math.random() - 0.5) * fx.shake);
   }
-  drawSky(c, t);
-  drawHills(c, dist);
-  drawTemples(c, dist);
-  drawPalms(c, dist, t);
-  drawPaddy(c, dist);
-  drawRoad(c, dist);
+  const phase = fx.phase ?? 0;
+  NIGHT = darkness(phase);
+  drawSky(c, t, phase);
+
+  // landscape goes on its own transparent layer so only it (not the sky, sun or moon) gets tinted
+  const L = getLayer();
+  L.clearRect(0, 0, W, H);
+  drawHills(L, dist);
+  drawTemples(L, dist);
+  drawPalms(L, dist, t);
+  drawPaddy(L, dist);
+  drawRoad(L, dist);
+  L.globalCompositeOperation = 'source-atop';
+  const warm = glow(phase) * (1 - NIGHT * 0.6);
+  if (NIGHT > 0.01) { L.fillStyle = `rgba(14,24,84,${0.62 * NIGHT})`; L.fillRect(0, 0, W, H); }
+  if (warm > 0.01) { L.fillStyle = `rgba(255,100,40,${0.2 * warm})`; L.fillRect(0, 0, W, H); }
+  L.globalCompositeOperation = 'source-over';
+  c.drawImage(layerCanvas, 0, 0);
 
   // obstacles & pickups
   for (const e of state.entities) {

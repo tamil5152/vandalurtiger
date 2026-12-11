@@ -34,3 +34,9 @@ kbd { background:#fff; border:.2cqw solid #7b1fa2; border-radius:.6cqw; padding:
 #touch button 
 #touch button:active { background:#ff6f00; }
 @media (pointer:coarse) { #touch:not([hidden]) { display:flex; } .how li:first-child { display:none; } }
+
+.screen.dim { background:rgba(30,12,4,.55); }
+.screen.dim h2 { color:#ffe082; text-shadow:.3cqw .3cqw 0 #0008; }
+.screen.dim .sub { color:#fff8e1; }
+.link { font:inherit; font-size:1.8cqw; margin-top:2cqw; background:none; border:0; color:#ffe082; text-decoration:underline; cursor:pointer; }
+#countdown { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:22cqw; font-weight:800; color:#fff8e1; text-shadow:.6cqw .6cqw 0 #7b1fa2, 0 0 4cqw #000a; background:rgba(30,12,4,.35); pointer-events:none; }

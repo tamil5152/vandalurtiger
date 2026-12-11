@@ -140,6 +140,12 @@ export function createAudio() {
       const c = ensure();
       if (c && c.state === 'suspended') c.resume();
     },
+    suspend() {
+      if (ctx && ctx.state === 'running') ctx.suspend();
+    },
+    resume() {
+      if (ctx && ctx.state === 'suspended') ctx.resume();
+    },
     setMuted(m) {
       muted = !!m;
     },

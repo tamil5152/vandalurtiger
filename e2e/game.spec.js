@@ -3,7 +3,10 @@ import { test, expect } from '@playwright/test';
 const gameState = (page, fn) => page.evaluate(fn);
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.clear());
+  // start every test clean, but only once per tab so reload tests keep their saved data
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('__e2e_init')) { localStorage.clear(); sessionStorage.setItem('__e2e_init', '1'); }
+  });
   await page.goto('/');
 });
 
@@ -88,4 +91,113 @@ test('touch controls appear on touch devices @mobile', async ({ page, isMobile }
   await expect(page.locator('#btn-slide')).toBeVisible();
   await page.tap('#btn-jump');
   await expect.poll(() => gameState(page, () => window.__tigerGame.state.player.y)).toBeGreaterThan(10);
+});
+
+// ---- Page Visibility API ----
+const setHidden = (page, hidden) => page.evaluate((h) => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, hidden);
+const dist = (page) => page.evaluate(() => window.__tigerGame.state.distance);
+
+test('switching tabs pauses the run; coming back resumes it where it was (no restart)', async ({ page }) => {
+  await page.click('#play');
+  await page.evaluate(() => { window.__tigerGame.state.nextSpawn = 1e9; window.__tigerGame.state.gap = 380; });
+  await page.waitForTimeout(600);
+
+  await setHidden(page, true);
+  await expect(page.locator('#pause')).toBeVisible();
+  expect(await page.evaluate(() => window.__tigerGame.paused)).toBe(true);
+  const frozenDist = await dist(page);
+  const frozenScore = await page.evaluate(() => window.__tigerGame.state.score);
+  await page.waitForTimeout(700);
+  expect(await dist(page)).toBe(frozenDist); // nothing advanced while away
+
+  await setHidden(page, false);
+  await expect(page.locator('#countdown')).toBeVisible(); // 3-2-1 before it continues
+  await expect(page.locator('#countdown')).toBeHidden({ timeout: 6000 });
+  expect(await page.evaluate(() => window.__tigerGame.paused)).toBe(false);
+  expect(await page.evaluate(() => window.__tigerGame.state.status)).toBe('running');
+  await expect.poll(() => dist(page)).toBeGreaterThan(frozenDist + 50);
+  expect(await page.evaluate(() => window.__tigerGame.state.score)).toBeGreaterThanOrEqual(frozenScore);
+});
+
+test('the tiger cannot catch you while the tab is hidden', async ({ page }) => {
+  await page.click('#play');
+  await page.evaluate(() => { window.__tigerGame.state.gap = 60; });
+  await setHidden(page, true);
+  const g = await page.evaluate(() => window.__tigerGame.state.gap);
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => window.__tigerGame.state.gap)).toBe(g);
+  expect(await page.evaluate(() => window.__tigerGame.state.status)).toBe('running');
+});
+
+test('manual pause with Esc, then RESUME button continues', async ({ page }) => {
+  await page.click('#play');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#pause')).toBeVisible();
+  await expect(page.locator('#pause-title')).toHaveText('Paused');
+  await page.click('#resume');
+  await expect(page.locator('#countdown')).toBeHidden({ timeout: 6000 });
+  expect(await page.evaluate(() => window.__tigerGame.paused)).toBe(false);
+});
+
+test('reloading the page offers to resume the saved run instead of restarting', async ({ page }) => {
+  await page.click('#play');
+  await page.evaluate(() => { window.__tigerGame.state.nextSpawn = 1e9; window.__tigerGame.state.gap = 380; });
+  await page.waitForTimeout(900);
+  const before = await page.evaluate(() => ({ d: window.__tigerGame.state.distance, s: Math.floor(window.__tigerGame.state.score) }));
+  await page.reload();
+  await expect(page.locator('#pause')).toBeVisible();
+  await expect(page.locator('#pause-title')).toHaveText('Welcome back!');
+  await expect(page.locator('#menu')).toBeHidden();
+  const after = await page.evaluate(() => ({ d: window.__tigerGame.state.distance, status: window.__tigerGame.state.status }));
+  expect(after.status).toBe('running');
+  expect(after.d).toBeGreaterThan(before.d * 0.8); // restored, not reset to 0
+  await page.click('#resume');
+  await expect(page.locator('#countdown')).toBeHidden({ timeout: 6000 });
+  await expect.poll(() => dist(page)).toBeGreaterThan(after.d + 50);
+});
+
+test('a finished game is not offered for resume after reload', async ({ page }) => {
+  await page.click('#play');
+  await page.evaluate(() => { window.__tigerGame.state.gap = 51; });
+  await expect(page.locator('#over')).toBeVisible({ timeout: 5000 });
+  await page.reload();
+  await expect(page.locator('#menu')).toBeVisible();
+  await expect(page.locator('#pause')).toBeHidden();
+});
+
+// ---- day / night ----
+test('the sky moves through the day/night cycle while playing and on each replay', async ({ page }) => {
+  await page.click('#play');
+  expect(await page.evaluate(() => window.__tigerGame.phaseTarget)).toBeLessThan(0.01);
+  await page.evaluate(() => { window.__tigerGame.state.nextSpawn = 1e9; window.__tigerGame.state.gap = 390; });
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__tigerGame.phaseTarget)).toBeGreaterThan(0.01); // drifts during play
+
+  // replay -> next stage (dusk), eased in rather than snapped
+  await page.evaluate(() => { window.__tigerGame.state.gap = 51; });
+  await expect(page.locator('#over')).toBeVisible({ timeout: 5000 });
+  await page.click('#again');
+  const target = await page.evaluate(() => window.__tigerGame.phaseTarget);
+  expect(target).toBeGreaterThanOrEqual(0.25);
+  expect(target).toBeLessThan(0.3);
+  await expect.poll(() => page.evaluate(() => window.__tigerGame.phase)).toBeGreaterThan(0.2);
+});
+
+test('the scene really gets darker at night', async ({ page }) => {
+  const sample = () => page.evaluate(() => {
+    const d = document.getElementById('game').getContext('2d').getImageData(20, 20, 1, 1).data;
+    return d[0] + d[1] + d[2];
+  });
+  await page.click('#play');
+  await page.evaluate(() => { window.__tigerGame.state.nextSpawn = 1e9; window.__tigerGame.state.gap = 390; });
+  await page.waitForTimeout(300);
+  const dayLight = await sample();
+  await page.evaluate(() => window.__tigerGame.setPhase?.(0.5));
+  await page.waitForTimeout(400);
+  expect(await sample()).toBeLessThan(dayLight / 2);
 });

@@ -38,13 +38,19 @@ export const PICKUP_TYPES = {
 /** Small deterministic PRNG so tests (and replays) are reproducible. */
 export function mulberry32(seed) {
   let a = seed >>> 0;
-  return function rng() {
+  function rng() {
     a = (a + 0x6d2b79f5) >>> 0;
     let t = a;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  // expose the internal state so a run can be saved and resumed exactly
+  rng.getState = () => a;
+  rng.setState = (v) => {
+    a = v >>> 0;
   };
+  return rng;
 }
 
 export function createState(seed = Date.now()) {
@@ -274,5 +280,49 @@ export function saveBest(storage, score) {
     return best;
   } catch {
     return score;
+  }
+}
+
+// ---------- save / resume ----------
+
+const SCALARS = [
+  'seed', 'time', 'distance', 'score', 'pickups', 'hits', 'speed', 'gap',
+  'invuln', 'stumble', 'nextSpawn', 'roarCooldown',
+];
+
+/** Plain-JSON snapshot of a run so it can survive a page reload. */
+export function serialize(state) {
+  const snap = { v: 1, status: state.status, rngState: state.rng.getState() };
+  for (const k of SCALARS) snap[k] = state[k];
+  snap.player = { ...state.player };
+  snap.entities = state.entities.map((e) => ({ ...e }));
+  return snap;
+}
+
+const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
+
+/** Rebuild a state from a snapshot. Returns null when the snapshot is missing or invalid. */
+export function restore(snap) {
+  try {
+    if (!snap || snap.v !== 1 || snap.status !== 'running') return null;
+    if (!SCALARS.every((k) => isNum(snap[k])) || !isNum(snap.rngState)) return null;
+    const p = snap.player;
+    if (!p || !['y', 'vy'].every((k) => isNum(p[k]))) return null;
+    if (!Array.isArray(snap.entities)) return null;
+    for (const e of snap.entities) {
+      if (!e || !['x', 'y', 'w', 'h'].every((k) => isNum(e[k])) || !['obstacle', 'pickup'].includes(e.kind)) return null;
+    }
+    const s = createState(snap.seed);
+    for (const k of SCALARS) s[k] = snap[k];
+    s.status = 'running';
+    s.gap = Math.min(MAX_GAP, Math.max(CATCH_GAP + 1, s.gap));
+    s.player = {
+      y: Math.max(0, p.y), vy: p.vy, onGround: p.y <= 0, sliding: false, wantSlide: false,
+    };
+    s.entities = snap.entities.map((e) => ({ ...e }));
+    s.rng.setState(snap.rngState);
+    return s;
+  } catch {
+    return null;
   }
 }
