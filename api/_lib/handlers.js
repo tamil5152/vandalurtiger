@@ -2,7 +2,7 @@
 // so they can be unit-tested directly and wrapped by Vercel functions (api/*.js) or the local dev server.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { CHARACTERS, isCharacter, verifyRun, TICK } from '../../src/logic.js';
-import { createStore } from './store.js';
+import { createStore, cleanEnv } from './store.js';
 
 export const BOARD_CHARACTERS = ['any', ...Object.keys(CHARACTERS)];
 export const PERIODS = ['day', 'week', 'all'];
@@ -13,7 +13,7 @@ const WEEK_TTL = 16 * 24 * 3600;
 export function getDeps(env = process.env) {
   return {
     store: createStore(env),
-    secret: env.RUN_SIGNING_SECRET || (env.VERCEL ? null : 'dev-only-secret'),
+    secret: cleanEnv(env.RUN_SIGNING_SECRET) || (env.VERCEL ? null : 'dev-only-secret'),
     now: () => Date.now(),
   };
 }

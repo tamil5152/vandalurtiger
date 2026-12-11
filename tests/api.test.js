@@ -214,3 +214,12 @@ describe('stores', () => {
     expect(calls[2].body).toEqual([['ZADD', 'k', 'GT', 300, 'p1'], ['EXPIRE', 'k', 100]]);
   });
 });
+
+import { createStore as _cs, UpstashStore as _US } from '../api/_lib/store.js';
+describe('env values pasted with quotes', () => {
+  it('still builds a working Upstash store', () => {
+    const st = _cs({ KV_REST_API_URL: '"https://x.upstash.io"', KV_REST_API_TOKEN: " 'tok' ", VERCEL: '1' });
+    expect(st).toBeInstanceOf(_US);
+    expect(st.url).toBe('https://x.upstash.io');
+  });
+});

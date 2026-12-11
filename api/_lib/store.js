@@ -123,9 +123,12 @@ export class UpstashStore {
  *  - anywhere else (local dev, tests) -> shared MemoryStore
  */
 let memory = null;
+/** Env values are sometimes pasted with surrounding quotes or spaces; strip them. */
+export const cleanEnv = (v) => (typeof v === 'string' ? v.trim().replace(/^["'`]+|["'`]+$/g, '').trim() : v);
+
 export function createStore(env = process.env) {
-  const url = env.UPSTASH_REDIS_REST_URL ?? env.KV_REST_API_URL;
-  const token = env.UPSTASH_REDIS_REST_TOKEN ?? env.KV_REST_API_TOKEN;
+  const url = cleanEnv(env.UPSTASH_REDIS_REST_URL) || cleanEnv(env.KV_REST_API_URL);
+  const token = cleanEnv(env.UPSTASH_REDIS_REST_TOKEN) || cleanEnv(env.KV_REST_API_TOKEN);
   if (url && token) return new UpstashStore(url, token);
   if (env.VERCEL) return null;
   return (memory ??= new MemoryStore());
