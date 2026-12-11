@@ -64,6 +64,20 @@ test('tiger catches you: game over screen, best score saved, can restart', async
   expect(await gameState(page, () => window.__tigerGame.state.hits)).toBe(0);
 });
 
+test('after game over you can switch character and run again as them', async ({ page }) => {
+  await page.click('#play');
+  await page.waitForTimeout(300);
+  await gameState(page, () => { window.__tigerGame.state.gap = 51; });
+  await expect(page.locator('#over')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('#over .char')).toHaveCount(3);
+  await page.click('#over .char[data-char="tiger"]');
+  await expect(page.locator('#over h2')).toHaveText('The tiger caught you!'); // result of the finished run is unchanged
+  await page.click('#again');
+  expect(await gameState(page, () => window.__tigerGame.state.character)).toBe('tiger');
+  await expect(page.locator('#chaser-label')).toHaveText('Elephant distance');
+  await expect(page.locator('#meter-m')).toContainText('m');
+});
+
 test('collisions are wired up end-to-end (obstacle hit pushes tiger closer)', async ({ page }) => {
   await page.click('#play');
   const before = await gameState(page, () => {
@@ -79,9 +93,9 @@ test('collisions are wired up end-to-end (obstacle hit pushes tiger closer)', as
 test('mute button toggles', async ({ page }) => {
   await page.click('#play');
   await page.click('#mute');
-  await expect(page.locator('#mute')).toHaveText('🔇');
+  await expect(page.locator('#mute')).toHaveClass(/off/);
   await page.click('#mute');
-  await expect(page.locator('#mute')).toHaveText('🔊');
+  await expect(page.locator('#mute')).not.toHaveClass(/off/);
 });
 
 test('touch controls appear on touch devices @mobile', async ({ page, isMobile }) => {

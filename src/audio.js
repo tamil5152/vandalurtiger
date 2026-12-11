@@ -15,6 +15,30 @@ export function createAudio() {
     return ctx;
   }
 
+  // Shared output: dry signal + a short synthetic room reverb, through a gentle limiter. This is what makes
+  // synthesized sounds feel like they happen in a real space instead of inside the speaker.
+  let input = null;
+  function bus(c) {
+    if (input) return input;
+    input = c.createGain();
+    const limiter = c.createDynamicsCompressor();
+    limiter.threshold.value = -14; limiter.ratio.value = 6; limiter.attack.value = 0.003; limiter.release.value = 0.2;
+    limiter.connect(c.destination);
+    input.connect(limiter);
+    const len = Math.floor(c.sampleRate * 1.3);
+    const ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+    }
+    const verb = c.createConvolver();
+    verb.buffer = ir;
+    const wet = c.createGain();
+    wet.gain.value = 0.22;
+    input.connect(verb).connect(wet).connect(limiter);
+    return input;
+  }
+
   function tone(freq, dur, type = 'square', vol = 0.06, slideTo = null, delay = 0) {
     const c = ensure();
     if (!c || muted) return;
@@ -26,7 +50,7 @@ export function createAudio() {
     if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
     g.gain.setValueAtTime(vol, t0);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(g).connect(c.destination);
+    o.connect(g).connect(bus(c));
     o.start(t0);
     o.stop(t0 + dur + 0.02);
   }
@@ -45,7 +69,7 @@ export function createAudio() {
     f.frequency.value = lowpass;
     const g = c.createGain();
     g.gain.value = vol;
-    src.connect(f).connect(g).connect(c.destination);
+    src.connect(f).connect(g).connect(bus(c));
     src.start();
   }
 
@@ -61,7 +85,7 @@ export function createAudio() {
     out.gain.setValueAtTime(vol, t0 + dur * 0.55);
     out.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     const comp = c.createDynamicsCompressor();
-    out.connect(comp).connect(c.destination);
+    out.connect(comp).connect(bus(c));
 
     // growl amplitude modulation (~28 Hz rattle)
     const am = c.createGain();
@@ -132,7 +156,7 @@ export function createAudio() {
     bp.frequency.setValueAtTime(900, t0);
     bp.frequency.linearRampToValueAtTime(1700, t0 + dur * 0.4);
     bp.frequency.linearRampToValueAtTime(800, t0 + dur);
-    bp.connect(out).connect(c.destination);
+    bp.connect(out).connect(bus(c));
     const vib = c.createOscillator();
     vib.frequency.value = 9;
     const vibD = c.createGain();
@@ -175,10 +199,79 @@ export function createAudio() {
     o.frequency.exponentialRampToValueAtTime(35, t0 + 0.28);
     g.gain.setValueAtTime(vol, t0);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
-    o.connect(g).connect(c.destination);
+    o.connect(g).connect(bus(c));
     o.start(t0);
     o.stop(t0 + 0.35);
     noise(0.12, 0.2, 1800);
+  }
+
+  /** A soft drum / wood hit: pitched body + noise "slap". */
+  function drum(freq, vol = 0.3, delay = 0, dur = 0.22, slap = 0.5) {
+    const c = ensure();
+    if (!c || muted) return;
+    const t0 = c.currentTime + delay;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(freq * 1.8, t0);
+    o.frequency.exponentialRampToValueAtTime(freq, t0 + 0.04);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(bus(c));
+    o.start(t0); o.stop(t0 + dur + 0.02);
+    const len = Math.floor(c.sampleRate * 0.05);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 0.7;
+    const ng = c.createGain();
+    ng.gain.value = vol * slap;
+    src.connect(bp).connect(ng).connect(bus(c));
+    src.start(t0);
+  }
+
+  /** Breath-like swish for a jump: filtered noise sweeping up, plus a light foot push-off. */
+  function whoosh(dur = 0.22, vol = 0.1) {
+    const c = ensure();
+    if (!c || muted) return;
+    const t0 = c.currentTime;
+    const len = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass'; bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(500, t0);
+    bp.frequency.exponentialRampToValueAtTime(2600, t0 + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + dur * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(bp).connect(g).connect(bus(c));
+    src.start(t0);
+    drum(110, 0.16, 0, 0.1, 0.4);
+  }
+
+  /** Marimba-like wooden "tock" with a bright overtone: used for collecting fruit. */
+  function pluck(freq, vol = 0.12, delay = 0) {
+    const c = ensure();
+    if (!c || muted) return;
+    const t0 = c.currentTime + delay;
+    for (const [mult, g0, dec] of [[1, 1, 0.38], [4, 0.35, 0.12], [10, 0.12, 0.05]]) {
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = 'sine';
+      o.frequency.value = freq * mult;
+      g.gain.setValueAtTime(vol * g0, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dec);
+      o.connect(g).connect(bus(c));
+      o.start(t0); o.stop(t0 + dec + 0.02);
+    }
   }
 
   return {
@@ -200,15 +293,15 @@ export function createAudio() {
       const eleph = chaser === 'elephant';
       switch (name) {
         case 'jump':
-          tone(300, 0.16, 'square', 0.05, 640);
+          whoosh();
           break;
         case 'pickup':
-          tone(880, 0.09, 'triangle', 0.07);
-          tone(1320, 0.12, 'triangle', 0.07, null, 0.07);
+          pluck(784, 0.14);
+          pluck(1175, 0.12, 0.08);
           break;
         case 'hit':
-          noise(0.25, 0.18, 500);
-          tone(160, 0.25, 'sawtooth', 0.07, 60);
+          drum(95, 0.5, 0, 0.3, 0.9);
+          noise(0.3, 0.2, 900);
           break;
         case 'roar':
           if (eleph) trumpet(0.9, 0.13);
@@ -218,13 +311,12 @@ export function createAudio() {
           thump(0, 0.6);
           if (eleph) { trumpet(1.3, 0.26, 0.05); noise(0.5, 0.2, 300); }
           else roar(1.4, 0.26, 0.04);
-          // sad falling "womp" after the attack
-          tone(330, 0.5, 'triangle', 0.07, 110, 0.7);
-          tone(247, 0.7, 'triangle', 0.07, 82, 1.0);
+          drum(62, 0.35, 0.5, 0.5, 0.2); // body hitting the ground
           break;
         case 'start':
-          // little "thavil"-like drum roll
-          for (let i = 0; i < 4; i++) tone(180 - i * 10, 0.08, 'triangle', 0.09, 90, i * 0.07);
+          // thavil-style drum roll
+          for (let i = 0; i < 5; i++) drum(170 - i * 8, 0.2 + i * 0.03, i * 0.075, 0.14, 0.7);
+          drum(120, 0.35, 0.42, 0.3, 0.9);
           break;
         default:
       }

@@ -14,7 +14,7 @@ const ctx = canvas.getContext('2d');
 const $ = (id) => document.getElementById(id);
 const el = {
   hud: $('hud'), menu: $('menu'), over: $('over'), touch: $('touch'), pause: $('pause'), countdown: $('countdown'),
-  score: $('score'), best: $('best'), meter: $('meter'), fill: $('meter-fill'),
+  score: $('score'), best: $('best'), meter: $('meter'), fill: $('meter-fill'), meterM: $('meter-m'),
   finalScore: $('final-score'), finalBest: $('final-best'), mute: $('mute'),
   board: $('board'), consent: $('consent'),
   pauseTitle: $('pause-title'), pauseMsg: $('pause-msg'), pauseScore: $('pause-score'),
@@ -164,11 +164,17 @@ function begin() {
   games++;
   best = loadBest(localStorage);
   el.best.textContent = best;
+  placeChars(el.menu);
   el.menu.hidden = true;
   el.over.hidden = true;
   el.hud.hidden = false;
   el.touch.hidden = false;
   audio.play('start');
+}
+
+const charsBox = $('chars');
+function placeChars(screen) {
+  screen.insertBefore(charsBox, screen.querySelector('.menu-actions'));
 }
 
 function finish() {
@@ -178,6 +184,7 @@ function finish() {
   el.finalScore.textContent = displayScore(state);
   el.finalBest.textContent = best;
   el.best.textContent = best;
+  placeChars(el.over);
   el.over.hidden = false;
   el.touch.hidden = true;
   lastRun = { seed: state.seed, character: state.character, inputs: state.inputs, score: displayScore(state), token: runToken };
@@ -230,7 +237,7 @@ addEventListener('keydown', (e) => {
     }
   } else if (k === 'KeyM') {
     toggleMute();
-  } else if ((k === 'ArrowLeft' || k === 'ArrowRight') && state.status !== 'running' && !el.menu.hidden) {
+  } else if ((k === 'ArrowLeft' || k === 'ArrowRight') && state.status !== 'running' && (!el.menu.hidden || !el.over.hidden)) {
     const ids = Object.keys(CHARACTERS);
     const i = ids.indexOf(selectedChar) + (k === 'ArrowRight' ? 1 : -1);
     selectChar(ids[(i + ids.length) % ids.length]);
@@ -259,7 +266,7 @@ $('restart').addEventListener('click', begin);
 
 function toggleMute() {
   audio.setMuted(!audio.isMuted());
-  el.mute.textContent = audio.isMuted() ? '🔇' : '🔊';
+  el.mute.classList.toggle('off', audio.isMuted());
 }
 el.mute.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(); el.mute.blur(); });
 
@@ -302,13 +309,15 @@ function frame(now) {
   phase = chase(phase, phaseTarget, dt);
   shake = Math.max(0, shake - dt * 60);
   draw(ctx, state, clock, { shake, phase });
-  if (!el.menu.hidden) for (const pv of previews) drawPreview(pv.ctx, pv.w, pv.h, pv.id, performance.now() / 1000);
+  if (!el.menu.hidden || !el.over.hidden) for (const pv of previews) drawPreview(pv.ctx, pv.w, pv.h, pv.id, performance.now() / 1000);
 
   if (state.status === 'running') {
     el.score.textContent = displayScore(state);
     const pct = Math.max(0, Math.min(1, (state.gap - CATCH_GAP) / (MAX_GAP - CATCH_GAP)));
     el.fill.style.width = `${(pct * 100).toFixed(0)}%`;
     el.meter.classList.toggle('danger', pct < 0.3);
+    el.meter.classList.toggle('warn', pct >= 0.3 && pct < 0.55);
+    el.meterM.textContent = `${Math.max(0, Math.round((state.gap - CATCH_GAP) / 20))} m`;
   }
   requestAnimationFrame(frame);
 }
