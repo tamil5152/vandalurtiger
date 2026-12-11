@@ -201,3 +201,60 @@ test('the scene really gets darker at night', async ({ page }) => {
   await page.waitForTimeout(400);
   expect(await sample()).toBeLessThan(dayLight / 2);
 });
+
+// ---- character selection ----
+test('menu offers three characters and Man is selected by default', async ({ page }) => {
+  await expect(page.locator('.char')).toHaveCount(3);
+  await expect(page.locator('[data-char="man"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('[data-char="lady"]')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('[data-char="tiger"]')).toContainText('Runs from the elephant');
+});
+
+test('previews are drawn on the cards', async ({ page }) => {
+  await page.waitForTimeout(300);
+  const painted = await page.evaluate(() => [...document.querySelectorAll('.char canvas')].map((cv) => {
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    const seen = new Set();
+    for (let i = 0; i < d.length; i += 4 * 97) seen.add(`${d[i]},${d[i + 1]},${d[i + 2]}`);
+    return seen.size;
+  }));
+  for (const n of painted) expect(n).toBeGreaterThan(5);
+});
+
+for (const [id, chaser] of [['man', 'tiger'], ['lady', 'tiger'], ['tiger', 'elephant']]) {
+  test(`play as ${id}: chased by the ${chaser}`, async ({ page }) => {
+    await page.click(`[data-char="${id}"]`);
+    await expect(page.locator(`[data-char="${id}"]`)).toHaveAttribute('aria-checked', 'true');
+    await page.click('#play');
+    expect(await page.evaluate(() => window.__tigerGame.state.character)).toBe(id);
+    await expect(page.locator('#chaser-label')).toHaveText(`${chaser[0].toUpperCase()}${chaser.slice(1)} distance`);
+    await page.keyboard.press('Space');
+    await expect.poll(() => gameState(page, () => window.__tigerGame.state.player.y)).toBeGreaterThan(20);
+    await page.evaluate(() => { window.__tigerGame.state.gap = 51; });
+    await expect(page.locator('#over')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('#over-title')).toHaveText(`The ${chaser} caught you!`);
+  });
+}
+
+test('the chosen character is remembered after a reload and arrow keys switch it', async ({ page }) => {
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-char="lady"]')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-char="tiger"]')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowRight'); // wraps around
+  await expect(page.locator('[data-char="man"]')).toHaveAttribute('aria-checked', 'true');
+  await page.click('[data-char="tiger"]');
+  await page.reload();
+  await expect(page.locator('[data-char="tiger"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#menu-sub')).toContainText('elephant');
+});
+
+test('a resumed run keeps its character', async ({ page }) => {
+  await page.click('[data-char="lady"]');
+  await page.click('#play');
+  await page.evaluate(() => { window.__tigerGame.state.nextSpawn = 1e9; window.__tigerGame.state.gap = 380; });
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(page.locator('#pause-title')).toHaveText('Welcome back!');
+  expect(await page.evaluate(() => window.__tigerGame.state.character)).toBe('lady');
+});

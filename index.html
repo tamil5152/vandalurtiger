@@ -20,7 +20,7 @@
       <div id="hud" hidden>
         <div class="hud-box"><span class="lbl">Score</span><b id="score">0</b></div>
         <div class="hud-box meter">
-          <span class="lbl">Tiger distance</span>
+          <span class="lbl" id="chaser-label">Tiger distance</span>
           <div id="meter"><i id="meter-fill"></i></div>
         </div>
         <div class="hud-box"><span class="lbl">Best</span><b id="best">0</b></div>
@@ -28,18 +28,28 @@
       </div>
 
       <section id="menu" class="screen" data-screen="menu">
-        <h1>Vandalur<br>Tiger Run</h1>
-        <p class="sub">The Vandalur tiger is right behind you. Run, machan, run!</p>
+        <h1>Vandalur Tiger Run</h1>
+        <p class="sub" id="menu-sub">The Vandalur tiger is right behind you. Run, machan, run!</p>
+        <div id="chars" role="radiogroup" aria-label="Choose your character">
+          <button class="char" type="button" role="radio" aria-checked="true" data-char="man">
+            <canvas width="260" height="130"></canvas><b>Man</b><small>Runs from the tiger</small>
+          </button>
+          <button class="char" type="button" role="radio" aria-checked="false" data-char="lady">
+            <canvas width="260" height="130"></canvas><b>Lady</b><small>Runs from the tiger</small>
+          </button>
+          <button class="char" type="button" role="radio" aria-checked="false" data-char="tiger">
+            <canvas width="260" height="130"></canvas><b>Tiger</b><small>Runs from the elephant</small>
+          </button>
+        </div>
         <button id="play" class="big" type="button">RUN!</button>
         <ul class="how">
-          <li><kbd>Space</kbd> / <kbd>↑</kbd> / tap to <b>jump</b></li>
-          <li><kbd>↓</kbd> / hold SLIDE to <b>duck</b> under garlands</li>
-          <li>Grab coconuts 🥥, bananas 🍌 &amp; malli 🌼 to keep the tiger away</li>
+          <li><kbd>Space</kbd> / <kbd>↑</kbd> / tap to <b>jump</b> · <kbd>↓</kbd> / hold SLIDE to <b>duck</b></li>
+          <li>Pick a runner with <kbd>←</kbd> <kbd>→</kbd> · grab coconuts 🥥, bananas 🍌 &amp; malli 🌼 to keep the chaser away</li>
         </ul>
       </section>
 
       <section id="over" class="screen" data-screen="over" hidden>
-        <h2>The tiger caught you!</h2>
+        <h2 id="over-title">The tiger caught you!</h2>
         <p class="sub">Better luck next time, machan.</p>
         <p class="final">Score <b id="final-score">0</b> · Best <b id="final-best">0</b></p>
         <button id="again" class="big" type="button">RUN AGAIN</button>

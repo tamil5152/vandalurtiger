@@ -1,7 +1,8 @@
 import {
   createState, start, step, jump, setSlide, displayScore, loadBest, saveBest,
-  serialize, restore, MAX_GAP, CATCH_GAP,
+  serialize, restore, MAX_GAP, CATCH_GAP, CHARACTERS, DEFAULT_CHARACTER, isCharacter,
 } from './logic.js';
+import { drawPreview } from './characters.js';
 import { advance, chase, nextStage } from './daynight.js';
 import { draw } from './render.js';
 import { createAudio } from './audio.js';
@@ -17,10 +18,18 @@ const el = {
 };
 
 const SAVE_KEY = 'puli.save';
+const CHAR_KEY = 'puli.char';
 const RESUME_COUNTDOWN = 3; // seconds shown before play continues
 
 const audio = createAudio();
-let state = createState();
+const cards = [...document.querySelectorAll('.char')];
+const previews = cards.map((b) => ({ id: b.dataset.char, ctx: b.querySelector('canvas').getContext('2d'), w: 260, h: 130 }));
+
+function loadChar() {
+  try { const id = localStorage.getItem(CHAR_KEY); return isCharacter(id) ? id : DEFAULT_CHARACTER; } catch { return DEFAULT_CHARACTER; }
+}
+let selectedChar = loadChar();
+let state = createState(undefined, selectedChar);
 let best = loadBest(localStorage);
 let shake = 0;
 let last = performance.now();
@@ -38,6 +47,23 @@ let phase = 0;
 let games = 0;
 
 el.best.textContent = best;
+
+const SUBS = {
+  man: 'The Vandalur tiger is right behind you. Run, machan, run!',
+  lady: 'The Vandalur tiger is right behind you. Run for your life!',
+  tiger: 'A wild temple elephant is stomping behind you. Run, tiger, run!',
+};
+function selectChar(id, persist = true) {
+  if (!isCharacter(id)) return;
+  selectedChar = id;
+  for (const b of cards) b.setAttribute('aria-checked', String(b.dataset.char === id));
+  const chaser = CHARACTERS[id].chaserName;
+  $('menu-sub').textContent = SUBS[id];
+  $('chaser-label').textContent = `${chaser[0].toUpperCase()}${chaser.slice(1)} distance`;
+  if (persist) { try { localStorage.setItem(CHAR_KEY, id); } catch { /* ignore */ } }
+}
+for (const b of cards) b.addEventListener('click', () => selectChar(b.dataset.char));
+selectChar(selectedChar, false);
 
 // ---------- save / restore (survives tab discards and reloads) ----------
 function saveGame() {
@@ -110,7 +136,7 @@ function begin() {
   audio.unlock();
   hidePauseUi();
   clearSave();
-  state = createState();
+  state = createState(undefined, selectedChar);
   start(state);
   // every replay moves the sky on to the next stage: day -> dusk -> night -> dawn -> day
   if (games > 0) phaseTarget = nextStage(phaseTarget);
@@ -126,6 +152,7 @@ function begin() {
 
 function finish() {
   clearSave();
+  $('over-title').textContent = `The ${CHARACTERS[state.character].chaserName} caught you!`;
   best = saveBest(localStorage, displayScore(state));
   el.finalScore.textContent = displayScore(state);
   el.finalBest.textContent = best;
@@ -174,6 +201,10 @@ addEventListener('keydown', (e) => {
     }
   } else if (k === 'KeyM') {
     toggleMute();
+  } else if ((k === 'ArrowLeft' || k === 'ArrowRight') && state.status !== 'running' && !el.menu.hidden) {
+    const ids = Object.keys(CHARACTERS);
+    const i = ids.indexOf(selectedChar) + (k === 'ArrowRight' ? 1 : -1);
+    selectChar(ids[(i + ids.length) % ids.length]);
   }
 });
 addEventListener('keyup', (e) => {
@@ -220,7 +251,7 @@ function frame(now) {
   if (playing) {
     step(state, dt);
     for (const ev of state.events) {
-      audio.play(ev);
+      audio.play(ev, CHARACTERS[state.character].chaser);
       if (ev === 'hit') shake = 14;
       if (ev === 'caught') shake = 24;
     }
@@ -235,6 +266,7 @@ function frame(now) {
   phase = chase(phase, phaseTarget, dt);
   shake = Math.max(0, shake - dt * 60);
   draw(ctx, state, clock, { shake, phase });
+  if (!el.menu.hidden) for (const pv of previews) drawPreview(pv.ctx, pv.w, pv.h, pv.id, performance.now() / 1000);
 
   if (state.status === 'running') {
     el.score.textContent = displayScore(state);
@@ -249,6 +281,7 @@ function frame(now) {
 const saved = loadSave();
 if (saved) {
   state = saved.state;
+  selectChar(state.character, false);
   phaseTarget = phase = saved.phaseTarget;
   games = 1;
   el.menu.hidden = true;
@@ -267,6 +300,7 @@ window.__tigerGame = {
   get paused() { return paused; },
   get countdown() { return countdown; },
   get phase() { return phase; },
+  get selectedChar() { return selectedChar; },
   get phaseTarget() { return phaseTarget; },
   setPhase(p) { phaseTarget = phase = p; },
 };

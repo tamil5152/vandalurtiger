@@ -3,7 +3,7 @@ import {
   createState, start, step, jump, setSlide, spawn, overlap, playerBox, entityBox,
   mulberry32, loadBest, saveBest, displayScore,
   START_GAP, MAX_GAP, CATCH_GAP, HIT_PENALTY, INVULN_TIME, GROUND_Y, PLAYER_X,
-  START_SPEED, MAX_SPEED, OBSTACLE_TYPES, serialize, restore,
+  START_SPEED, MAX_SPEED, OBSTACLE_TYPES, serialize, restore, CHARACTERS, isCharacter, DEFAULT_CHARACTER,
 } from '../src/logic.js';
 
 const running = (seed = 1) => { const s = createState(seed); start(s); return s; };
@@ -260,5 +260,71 @@ describe('save and resume (reload / tab switch)', () => {
     // a hidden tab simply stops calling step(); a huge dt afterwards is clamped
     step(s, 30);
     expect(s.distance - d).toBeLessThan(380 * 0.06);
+  });
+});
+
+describe('character selection', () => {
+  const runningAs = (id, seed = 1) => { const s = createState(seed, id); start(s); return s; };
+  it('offers man, lady and tiger, each with a chaser', () => {
+    expect(Object.keys(CHARACTERS)).toEqual(['man', 'lady', 'tiger']);
+    expect(CHARACTERS.man.chaser).toBe('tiger');
+    expect(CHARACTERS.lady.chaser).toBe('tiger');
+    expect(CHARACTERS.tiger.runner).toBe('tiger');
+    expect(CHARACTERS.tiger.chaser).toBe('elephant');
+  });
+  it('defaults to the man and ignores unknown ids', () => {
+    expect(createState(1).character).toBe(DEFAULT_CHARACTER);
+    expect(createState(1, 'dragon').character).toBe(DEFAULT_CHARACTER);
+    expect(createState(1, 'lady').character).toBe('lady');
+    expect(isCharacter('tiger')).toBe(true);
+    expect(isCharacter('constructor')).toBe(false);
+  });
+  it('the tiger has a wider, lower hitbox than the humans', () => {
+    const t = playerBox(runningAs('tiger')), m = playerBox(runningAs('man'));
+    expect(t.w).toBeGreaterThan(m.w);
+    expect(t.h).toBeLessThan(m.h);
+  });
+  it.each(['man', 'lady', 'tiger'])('%s can slide under the garland but is hit when standing', (id) => {
+    const hit = (slide) => {
+      const s = runningAs(id); s.nextSpawn = 1e9;
+      if (slide) setSlide(s, true);
+      s.entities.push({ kind: 'obstacle', type: 'frond', x: PLAYER_X - 20, y: 62, w: 90, h: 46, hit: false });
+      step(s, 0.016);
+      return s.hits;
+    };
+    expect(hit(false)).toBe(1);
+    expect(hit(true)).toBe(0);
+  });
+  it.each(['man', 'lady', 'tiger'])('%s can jump over every ground obstacle', (id) => {
+    for (const type of ['rock', 'pot', 'cart', 'cow']) {
+      const s = runningAs(id); s.nextSpawn = 1e9; s.gap = 300;
+      const d = OBSTACLE_TYPES[type];
+      s.entities.push({ kind: 'obstacle', type, x: 700, y: 0, w: d.w, h: d.h, hit: false });
+      for (let i = 0; i < 60 * 3; i++) {
+        const e = s.entities.find((x) => x.type === type);
+        if (e && e.x - PLAYER_X < s.speed * 0.2 && e.x - PLAYER_X > 0) jump(s);
+        step(s, 1 / 60);
+      }
+      expect(s.hits, `${id} vs ${type}`).toBe(0);
+    }
+  });
+  it.each(['man', 'lady', 'tiger'])('a perfect bot survives a long run as %s', (id) => {
+    const s = runningAs(id, 21);
+    for (let i = 0; i < 60 * 90 && s.status === 'running'; i++) {
+      const next = s.entities.filter((e) => e.kind === 'obstacle' && e.x + e.w > PLAYER_X - 40).sort((a, b) => a.x - b.x)[0];
+      const dx = next ? next.x - PLAYER_X : 1e9;
+      const reach = s.speed * 0.2;
+      if (next && dx < reach + 20 && dx > -10) {
+        if (OBSTACLE_TYPES[next.type].action === 'jump') jump(s); else setSlide(s, true);
+      } else if (!next || dx > reach + 80 || next.x + next.w < PLAYER_X - 44) setSlide(s, false);
+      step(s, 1 / 60);
+    }
+    expect(s.status).toBe('running');
+  });
+  it('the chosen character survives save and restore', () => {
+    const snap = JSON.parse(JSON.stringify(serialize(runningAs('tiger'))));
+    expect(snap.character).toBe('tiger');
+    expect(restore(snap).character).toBe('tiger');
+    expect(restore({ ...snap, character: 'nope' }).character).toBe(DEFAULT_CHARACTER);
   });
 });

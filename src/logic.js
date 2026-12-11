@@ -21,6 +21,27 @@ export const HIT_PENALTY = 120;
 export const PICKUP_BONUS = 45;
 export const INVULN_TIME = 1.3;
 
+/**
+ * Playable characters. `hit` is the collision box while running / sliding (px).
+ * The runner is chased by `chaser`.
+ */
+export const CHARACTERS = {
+  man: {
+    id: 'man', name: 'Man', runner: 'man', chaser: 'tiger', chaserName: 'tiger',
+    blurb: 'Runs from the tiger', hit: { w: PLAYER_W, h: STAND_H, slideW: PLAYER_W + 22, slideH: SLIDE_H },
+  },
+  lady: {
+    id: 'lady', name: 'Lady', runner: 'lady', chaser: 'tiger', chaserName: 'tiger',
+    blurb: 'Runs from the tiger', hit: { w: PLAYER_W - 2, h: STAND_H - 4, slideW: PLAYER_W + 18, slideH: SLIDE_H },
+  },
+  tiger: {
+    id: 'tiger', name: 'Tiger', runner: 'tiger', chaser: 'elephant', chaserName: 'elephant',
+    blurb: 'Runs from the elephant', hit: { w: 84, h: 80, slideW: 96, slideH: 44 },
+  },
+};
+export const DEFAULT_CHARACTER = 'man';
+export const isCharacter = (id) => Object.prototype.hasOwnProperty.call(CHARACTERS, id);
+
 export const OBSTACLE_TYPES = {
   rock: { w: 54, h: 44, y: 0, action: 'jump' },
   pot: { w: 44, h: 62, y: 0, action: 'jump' },
@@ -53,9 +74,10 @@ export function mulberry32(seed) {
   return rng;
 }
 
-export function createState(seed = Date.now()) {
+export function createState(seed = Date.now(), character = DEFAULT_CHARACTER) {
   return {
     seed,
+    character: isCharacter(character) ? character : DEFAULT_CHARACTER,
     rng: mulberry32(seed),
     status: 'ready', // ready | running | over
     time: 0,
@@ -103,8 +125,9 @@ export function setSlide(state, on) {
 
 export function playerBox(state) {
   const p = state.player;
-  const h = p.sliding ? SLIDE_H : STAND_H;
-  const w = p.sliding ? PLAYER_W + 22 : PLAYER_W;
+  const hit = (CHARACTERS[state.character] ?? CHARACTERS[DEFAULT_CHARACTER]).hit;
+  const h = p.sliding ? hit.slideH : hit.h;
+  const w = p.sliding ? hit.slideW : hit.w;
   // forgiving hitbox: shrink slightly
   const pad = 6;
   return {
@@ -292,7 +315,7 @@ const SCALARS = [
 
 /** Plain-JSON snapshot of a run so it can survive a page reload. */
 export function serialize(state) {
-  const snap = { v: 1, status: state.status, rngState: state.rng.getState() };
+  const snap = { v: 1, status: state.status, character: state.character, rngState: state.rng.getState() };
   for (const k of SCALARS) snap[k] = state[k];
   snap.player = { ...state.player };
   snap.entities = state.entities.map((e) => ({ ...e }));
@@ -312,7 +335,7 @@ export function restore(snap) {
     for (const e of snap.entities) {
       if (!e || !['x', 'y', 'w', 'h'].every((k) => isNum(e[k])) || !['obstacle', 'pickup'].includes(e.kind)) return null;
     }
-    const s = createState(snap.seed);
+    const s = createState(snap.seed, snap.character);
     for (const k of SCALARS) s[k] = snap[k];
     s.status = 'running';
     s.gap = Math.min(MAX_GAP, Math.max(CATCH_GAP + 1, s.gap));

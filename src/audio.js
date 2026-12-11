@@ -117,6 +117,52 @@ export function createAudio() {
     src.start(t0);
   }
 
+  /** Elephant trumpet: bright, reedy, sweeping up then down, with breathy noise and vibrato. */
+  function trumpet(dur = 1.0, vol = 0.2, delay = 0) {
+    const c = ensure();
+    if (!c || muted) return;
+    const t0 = c.currentTime + delay;
+    const out = c.createGain();
+    out.gain.setValueAtTime(0.0001, t0);
+    out.gain.exponentialRampToValueAtTime(vol, t0 + 0.1);
+    out.gain.setValueAtTime(vol, t0 + dur * 0.6);
+    out.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass'; bp.Q.value = 1.6;
+    bp.frequency.setValueAtTime(900, t0);
+    bp.frequency.linearRampToValueAtTime(1700, t0 + dur * 0.4);
+    bp.frequency.linearRampToValueAtTime(800, t0 + dur);
+    bp.connect(out).connect(c.destination);
+    const vib = c.createOscillator();
+    vib.frequency.value = 9;
+    const vibD = c.createGain();
+    vibD.gain.value = 14;
+    vib.connect(vibD);
+    vib.start(t0); vib.stop(t0 + dur + 0.05);
+    for (const [mult, g] of [[1, 0.6], [2.01, 0.25]]) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(330 * mult, t0);
+      o.frequency.exponentialRampToValueAtTime(640 * mult, t0 + dur * 0.4);
+      o.frequency.exponentialRampToValueAtTime(420 * mult, t0 + dur);
+      vibD.connect(o.frequency);
+      const og = c.createGain();
+      og.gain.value = g;
+      o.connect(og).connect(bp);
+      o.start(t0); o.stop(t0 + dur + 0.05);
+    }
+    const len = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.5;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const ng = c.createGain();
+    ng.gain.value = 0.25;
+    src.connect(ng).connect(bp);
+    src.start(t0);
+  }
+
   /** Heavy body impact: low thump + short crunch. */
   function thump(delay = 0, vol = 0.5) {
     const c = ensure();
@@ -150,7 +196,8 @@ export function createAudio() {
       muted = !!m;
     },
     isMuted: () => muted,
-    play(name) {
+    play(name, chaser = 'tiger') {
+      const eleph = chaser === 'elephant';
       switch (name) {
         case 'jump':
           tone(300, 0.16, 'square', 0.05, 640);
@@ -164,11 +211,13 @@ export function createAudio() {
           tone(160, 0.25, 'sawtooth', 0.07, 60);
           break;
         case 'roar':
-          roar(0.9, 0.12);
+          if (eleph) trumpet(0.9, 0.13);
+          else roar(0.9, 0.12);
           break;
         case 'caught':
-          thump(0, 0.55);
-          roar(1.4, 0.26, 0.04);
+          thump(0, 0.6);
+          if (eleph) { trumpet(1.3, 0.26, 0.05); noise(0.5, 0.2, 300); }
+          else roar(1.4, 0.26, 0.04);
           // sad falling "womp" after the attack
           tone(330, 0.5, 'triangle', 0.07, 110, 0.7);
           tone(247, 0.7, 'triangle', 0.07, 82, 1.0);

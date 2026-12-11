@@ -7,6 +7,18 @@ grab coconuts 🥥, bananas 🍌 and malli 🌼 to push the tiger back. If the t
 
 Everything is drawn procedurally on a canvas and sounds are synthesised with WebAudio, so there are **no assets** to load.
 
+## Choose your character
+| Character | Chased by |
+|---|---|
+| **Man** (veshti, shirt, angavastram) | the Vandalur tiger |
+| **Lady** (saree, braid with jasmine, bangles) | the Vandalur tiger |
+| **Tiger** | a decorated temple elephant |
+
+Pick one on the start screen (click, or `←` `→`); your choice is remembered. Each character has its own hitbox,
+so the tiger is wider and lower than the humans. All of them use natural gaits: the humans run with a flight phase,
+knees bending forward and counter-swinging arms; the tiger gallops; the elephant strides with a heavy, pillar-legged
+walk while its ears flap and its trunk swings (it trumpets when close).
+
 ## Controls
 | Action | Keyboard | Touch |
 |---|---|---|
@@ -35,7 +47,8 @@ build command `npm run build`, output directory `dist`.
 ## Layout
 - `src/logic.js` – pure, deterministic game rules (physics, spawning, collisions, tiger distance)
 - `src/daynight.js` – day/night cycle maths (phase, sky colours, darkness)
-- `src/render.js` – canvas drawing
+- `src/characters.js` – man, lady, tiger and elephant artwork and gaits
+- `src/render.js` – canvas scene drawing
 - `src/audio.js` – synthesised sound effects
 - `src/main.js` – input, game loop, HUD
 - `tests/` – unit tests · `e2e/` – Playwright tests
