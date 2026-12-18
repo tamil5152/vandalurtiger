@@ -100,3 +100,7 @@ kbd { background:#fff; border:.2cqw solid #7b1fa2; border-radius:.6cqw; padding:
 #consent button { font:inherit; font-weight:700; font-size:1.4cqw; padding:.5cqw 1.4cqw; border-radius:1cqw; border:0; cursor:pointer; background:#f2c14e; color:#3b1d06; margin-left:.6cqw; }
 #consent button.no { background:transparent; color:#fff8e1; border:.2cqw solid #fff8e1; }
 #board { background:linear-gradient(#ffe9b0,#ffb74d); z-index:4; }
+
+.support { margin-top:1.2cqw; font-size:1.4cqw; font-weight:600; color:#7b1fa2; text-decoration:none; border-bottom:.15cqw solid #7b1fa266; padding-bottom:.1cqw; }
+.support:hover { color:#4a148c; border-bottom-color:#4a148c; }
+.support:focus-visible { outline:.4cqw solid #1565c0; outline-offset:.3cqw; }

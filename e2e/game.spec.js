@@ -78,6 +78,18 @@ test('after game over you can switch character and run again as them', async ({ 
   await expect(page.locator('#meter-m')).toContainText('m');
 });
 
+test('game over screen has a support link that opens in a new tab', async ({ page }) => {
+  await page.click('#play');
+  await page.waitForTimeout(300);
+  await gameState(page, () => { window.__tigerGame.state.gap = 51; });
+  await expect(page.locator('#over')).toBeVisible({ timeout: 5000 });
+  const link = page.locator('#support');
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', 'https://buymeacoffee.com/tamil_selvan');
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', /noopener/);
+});
+
 test('collisions are wired up end-to-end (obstacle hit pushes tiger closer)', async ({ page }) => {
   await page.click('#play');
   const before = await gameState(page, () => {
