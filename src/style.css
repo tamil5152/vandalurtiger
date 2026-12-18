@@ -109,3 +109,5 @@ kbd { background:#fff; border:.2cqw solid #7b1fa2; border-radius:.6cqw; padding:
 .bmc .steam { animation:steam 2.2s ease-in-out infinite; }
 @keyframes steam { 0%,100% { opacity:.25; transform:translateY(.4px); } 50% { opacity:1; transform:translateY(-.6px); } }
 @media (prefers-reduced-motion: reduce) { .bmc .steam { animation:none; } }
+.bmc.mini { pointer-events:auto; padding:0 1.1cqw; border-width:.25cqw; border-radius:1cqw; box-shadow:0 .3cqw 0 #000; }
+.bmc.mini .bmc-cup { width:3.2cqw; height:3.2cqw; }

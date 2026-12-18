@@ -219,6 +219,7 @@ window.addEventListener('pagehide', saveGame);
 addEventListener('keydown', (e) => {
   const k = e.code;
   if (e.target?.closest?.('input, textarea')) return; // typing a name: not game controls
+  if (e.target?.closest?.('a.bmc') && (k === 'Enter' || k === 'Space')) return; // keyboard-activating the support link must not also start a run
   if (!el.board.hidden) { if (k === 'Escape') closeBoard(); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(k)) e.preventDefault();
   if (e.repeat) return;
@@ -268,6 +269,7 @@ function toggleMute() {
   audio.setMuted(!audio.isMuted());
   el.mute.classList.toggle('off', audio.isMuted());
 }
+for (const a of document.querySelectorAll('a.bmc')) a.addEventListener('click', () => setTimeout(() => a.blur(), 0));
 el.mute.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(); el.mute.blur(); });
 
 // ---------- loop ----------

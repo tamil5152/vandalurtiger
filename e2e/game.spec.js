@@ -91,6 +91,16 @@ test('game over screen has a support link that opens in a new tab', async ({ pag
   await expect(link).toHaveAttribute('rel', /noopener/);
 });
 
+test('Buy me a coffee appears on the menu, in the top bar while playing, and on game over', async ({ page }) => {
+  const href = 'https://buymeacoffee.com/tamil_selvan';
+  await expect(page.locator('#support-menu')).toBeVisible();
+  await expect(page.locator('#support-menu')).toHaveAttribute('href', href);
+  await page.click('#play');
+  await expect(page.locator('#support-hud')).toBeVisible();
+  await expect(page.locator('#support-hud')).toHaveAttribute('href', href);
+  await expect(page.locator('#support-hud')).toHaveAttribute('target', '_blank');
+});
+
 test('collisions are wired up end-to-end (obstacle hit pushes tiger closer)', async ({ page }) => {
   await page.click('#play');
   const before = await gameState(page, () => {
