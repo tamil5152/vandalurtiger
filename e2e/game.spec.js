@@ -85,6 +85,7 @@ test('game over screen has a support link that opens in a new tab', async ({ pag
   await expect(page.locator('#over')).toBeVisible({ timeout: 5000 });
   const link = page.locator('#support');
   await expect(link).toBeVisible();
+  await expect(link).toContainText('Buy me a coffee');
   await expect(link).toHaveAttribute('href', 'https://buymeacoffee.com/tamil_selvan');
   await expect(link).toHaveAttribute('target', '_blank');
   await expect(link).toHaveAttribute('rel', /noopener/);
