@@ -29,8 +29,31 @@ function localApi() {
   };
 }
 
+/**
+ * SEO: knows the public site address (VITE_SITE_URL, or Vercel's production URL at build time) and adds the
+ * canonical link, Open Graph/Twitter image and url, plus sitemap.xml and robots.txt. Locally it adds nothing absolute.
+ */
+function seo() {
+  const raw = process.env.VITE_SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '');
+  const site = raw.replace(/\/+$/, '').replace(/^["']|["']$/g, '');
+  return {
+    name: 'seo',
+    transformIndexHtml(html) {
+      const tags = site
+        ? `<link rel="canonical" href="${site}/" />\n  <meta property="og:url" content="${site}/" />\n  <meta property="og:image" content="${site}/og.png" />\n  <meta name="twitter:image" content="${site}/og.png" />`
+        : '';
+      return html.replace('<!--SEO_ABSOLUTE-->', tags);
+    },
+    generateBundle() {
+      if (!site) return;
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${site}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n` });
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${site}/sitemap.xml\n` });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [localApi()],
+  plugins: [localApi(), seo()],
   build: { outDir: 'dist', sourcemap: false },
   test: { include: ['tests/**/*.test.js'], environment: 'node' },
 });

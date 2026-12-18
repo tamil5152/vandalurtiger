@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 
 test('menu shows the English title and a play button', async ({ page }) => {
   await expect(page).toHaveTitle(/Vandalur Tiger Run/);
-  await expect(page.locator('#menu h1')).toContainText('Tiger Run');
+  await expect(page.locator('#menu .title')).toContainText('Tiger Run');
   await expect(page.locator('#play')).toBeVisible();
   await expect(page.locator('#hud')).toBeHidden();
 });
@@ -99,6 +99,20 @@ test('Buy me a coffee appears on the menu, in the top bar while playing, and on 
   await expect(page.locator('#support-hud')).toBeVisible();
   await expect(page.locator('#support-hud')).toHaveAttribute('href', href);
   await expect(page.locator('#support-hud')).toHaveAttribute('target', '_blank');
+});
+
+test('SEO basics: title, description, one h1, valid structured data, preview image', async ({ page, request }) => {
+  await expect(page).toHaveTitle(/Vandalur Tiger Run/);
+  const desc = await page.locator('meta[name="description"]').getAttribute('content');
+  expect(desc.length).toBeGreaterThan(80);
+  expect(desc.length).toBeLessThan(320);
+  await expect(page.locator('h1')).toHaveCount(1);
+  await expect(page.locator('meta[property="og:title"]')).toHaveCount(1);
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
+  const ld = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+  expect(ld['@type']).toBe('VideoGame');
+  const img = await request.get('/og.png');
+  expect(img.ok()).toBe(true);
 });
 
 test('collisions are wired up end-to-end (obstacle hit pushes tiger closer)', async ({ page }) => {
