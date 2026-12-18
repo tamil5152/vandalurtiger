@@ -3,6 +3,7 @@ import {
   serialize, restore, TICK, MAX_GAP, CATCH_GAP, CHARACTERS, DEFAULT_CHARACTER, isCharacter,
 } from './logic.js';
 import { startRun, submitRun, fetchBoard, leaderboardEnabled, savedName, saveName } from './net.js';
+import { inject as injectVercelAnalytics } from '@vercel/analytics';
 import { createAnalytics } from './analytics.js';
 import { drawPreview } from './characters.js';
 import { advance, chase, nextStage } from './daynight.js';
@@ -26,6 +27,9 @@ const RESUME_COUNTDOWN = 3; // seconds shown before play continues
 
 const analytics = createAnalytics({ id: window.__GA_ID__ ?? import.meta.env?.VITE_GA_MEASUREMENT_ID });
 analytics.init();
+// Vercel Web Analytics: cookie-less page-view counting (no personal data), so it needs no consent banner.
+// Only on the real site: skipped on localhost so development and tests stay clean.
+if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) injectVercelAnalytics();
 
 const audio = createAudio();
 const cards = [...document.querySelectorAll('.char')];
