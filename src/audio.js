@@ -74,8 +74,9 @@ export function createAudio() {
   }
 
 
-  /** Growling roar: pitch-bent sawtooth stack + AM "rattle" + formant filters + breathy noise. */
-  function roar(dur = 1.1, vol = 0.22, delay = 0) {
+  /** Growling roar: pitch-bent sawtooth stack + AM "rattle" + formant filters + breathy noise.
+   *  A higher `pitch` and faster `rattle` turn it into the cheetah's snarl. */
+  function roar(dur = 1.1, vol = 0.22, delay = 0, pitch = 95, rattle = 28) {
     const c = ensure();
     if (!c || muted) return;
     const t0 = c.currentTime + delay;
@@ -91,7 +92,7 @@ export function createAudio() {
     const am = c.createGain();
     am.gain.value = 0.6;
     const lfo = c.createOscillator();
-    lfo.frequency.value = 28;
+    lfo.frequency.value = rattle;
     const lfoDepth = c.createGain();
     lfoDepth.gain.value = 0.4;
     lfo.connect(lfoDepth).connect(am.gain);
@@ -115,7 +116,7 @@ export function createAudio() {
       const o = c.createOscillator();
       o.type = 'sawtooth';
       o.detune.value = detune;
-      const base = 95 * mult;
+      const base = pitch * mult;
       o.frequency.setValueAtTime(base * 0.8, t0);
       o.frequency.exponentialRampToValueAtTime(base * 1.45, t0 + dur * 0.3);
       o.frequency.exponentialRampToValueAtTime(base * 0.6, t0 + dur);
@@ -274,6 +275,41 @@ export function createAudio() {
     }
   }
 
+  /** Springy push-off: foot thud, rising "hup" and a swish of air. */
+  function jumpSound() {
+    drum(130, 0.55, 0, 0.14, 0.6);
+    tone(260, 0.22, 'triangle', 0.4, 720);
+    tone(520, 0.18, 'sine', 0.14, 1400, 0.02);
+    whoosh(0.3, 0.45);
+  }
+
+  function landSound() {
+    drum(78, 0.3, 0, 0.16, 0.35);
+    noise(0.09, 0.14, 1200);
+  }
+
+  // pentatonic steps: each quick pickup in a row plays one step higher
+  const STEPS = [0, 2, 4, 7, 9, 12, 14, 16, 19];
+  function collectSound(type = 'coconut', combo = 1) {
+    const k = 2 ** (STEPS[Math.min(STEPS.length, Math.max(1, combo)) - 1] / 12);
+    if (type === 'coconut') { // hollow wooden knock
+      drum(300 * k, 0.3, 0, 0.12, 0.9);
+      pluck(523 * k, 0.3, 0.01);
+    } else if (type === 'banana') { // bubbly pop
+      tone(440 * k, 0.11, 'sine', 0.3, 990 * k);
+      pluck(880 * k, 0.18, 0.05);
+    } else { // jasmine: bright little bell
+      pluck(1047 * k, 0.22);
+      pluck(1319 * k, 0.17, 0.05);
+      pluck(1568 * k, 0.13, 0.1);
+    }
+  }
+
+  function perfectSound() {
+    [784, 988, 1175, 1568].forEach((f, i) => pluck(f, 0.2, 0.09 + i * 0.075));
+    for (const f of [1568, 2349, 3136]) tone(f, 0.6, 'sine', 0.035, null, 0.4);
+  }
+
   return {
     unlock() {
       const c = ensure();
@@ -289,15 +325,21 @@ export function createAudio() {
       muted = !!m;
     },
     isMuted: () => muted,
-    play(name, chaser = 'tiger') {
+    play(name, chaser = 'tiger', detail = {}) {
       const eleph = chaser === 'elephant';
+      const cheetah = chaser === 'cheetah';
       switch (name) {
         case 'jump':
-          whoosh();
+          jumpSound();
+          break;
+        case 'land':
+          landSound();
           break;
         case 'pickup':
-          pluck(784, 0.14);
-          pluck(1175, 0.12, 0.08);
+          collectSound(detail.type, detail.combo);
+          break;
+        case 'perfect':
+          perfectSound();
           break;
         case 'hit':
           drum(95, 0.5, 0, 0.3, 0.9);
@@ -305,11 +347,13 @@ export function createAudio() {
           break;
         case 'roar':
           if (eleph) trumpet(0.9, 0.13);
+          else if (cheetah) roar(0.6, 0.13, 0, 170, 44);
           else roar(0.9, 0.12);
           break;
         case 'caught':
           thump(0, 0.6);
           if (eleph) { trumpet(1.3, 0.26, 0.05); noise(0.5, 0.2, 300); }
+          else if (cheetah) { roar(0.9, 0.26, 0.04, 180, 46); tone(1300, 0.09, 'triangle', 0.1, 2100, 0.9); tone(1300, 0.09, 'triangle', 0.1, 2100, 1.06); }
           else roar(1.4, 0.26, 0.04);
           drum(62, 0.35, 0.5, 0.5, 0.2); // body hitting the ground
           break;

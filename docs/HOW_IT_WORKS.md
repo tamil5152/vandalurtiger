@@ -36,7 +36,7 @@ generator, and nothing in the game uses the clock). This one idea powers three t
   claimed score no longer matches and it is rejected.
 - **Why the signed start?** It proves the run was started on this site and records *when*, so a 5-minute run
   can't be submitted 10 seconds after it started. Each signature works once.
-- **Boards:** one sorted set per character and period (`any`, `man`, `lady`, `tiger` × `day`, `week`, `all`).
+- **Boards:** one sorted set per character and period (`any`, `man`, `lady`, `tiger`, `cheetah` × `day`, `week`, `all`).
   `ZADD … GT` keeps only each player's best. Daily/weekly boards expire automatically.
 - **Players:** a random id in the browser's localStorage plus a nickname (2-16 safe characters, simple profanity
   filter). No accounts, no email.
@@ -77,5 +77,5 @@ Done now (still hand-drawn vector art, improved motion):
 - Dust kicked up behind every runner.
 
 Not possible from here: **photo-realistic** fur and skin. That needs real artwork (for example 3D models rendered to
-sprite frames, see `docs/PLAN.md` option A). When you have such assets, only `src/characters.js` needs to change; the
+sprite frames, see `docs/PLAN.md` option A). When you have such assets, only `src/characters.js` and `src/art/` need to change; the
 game rules, leaderboard and analytics don't depend on how the characters are drawn.

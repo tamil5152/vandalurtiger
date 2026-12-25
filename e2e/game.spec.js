@@ -69,7 +69,7 @@ test('after game over you can switch character and run again as them', async ({ 
   await page.waitForTimeout(300);
   await gameState(page, () => { window.__tigerGame.state.gap = 51; });
   await expect(page.locator('#over')).toBeVisible({ timeout: 5000 });
-  await expect(page.locator('#over .char')).toHaveCount(3);
+  await expect(page.locator('#over .char')).toHaveCount(4);
   await page.click('#over .char[data-char="tiger"]');
   await expect(page.locator('#over h2')).toHaveText('The tiger caught you!'); // result of the finished run is unchanged
   await page.click('#again');
@@ -254,8 +254,9 @@ test('the scene really gets darker at night', async ({ page }) => {
 });
 
 // ---- character selection ----
-test('menu offers three characters and Man is selected by default', async ({ page }) => {
-  await expect(page.locator('.char')).toHaveCount(3);
+test('menu offers four characters and Man is selected by default', async ({ page }) => {
+  await expect(page.locator('.char')).toHaveCount(4);
+  await expect(page.locator('[data-char="cheetah"]')).toContainText('Man runs from the cheetah');
   await expect(page.locator('[data-char="man"]')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('[data-char="lady"]')).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('[data-char="tiger"]')).toContainText('Runs from the elephant');
@@ -272,7 +273,7 @@ test('previews are drawn on the cards', async ({ page }) => {
   for (const n of painted) expect(n).toBeGreaterThan(5);
 });
 
-for (const [id, chaser] of [['man', 'tiger'], ['lady', 'tiger'], ['tiger', 'elephant']]) {
+for (const [id, chaser] of [['man', 'tiger'], ['lady', 'tiger'], ['tiger', 'elephant'], ['cheetah', 'cheetah']]) {
   test(`play as ${id}: chased by the ${chaser}`, async ({ page }) => {
     await page.click(`[data-char="${id}"]`);
     await expect(page.locator(`[data-char="${id}"]`)).toHaveAttribute('aria-checked', 'true');
@@ -292,6 +293,8 @@ test('the chosen character is remembered after a reload and arrow keys switch it
   await expect(page.locator('[data-char="lady"]')).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('[data-char="tiger"]')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-char="cheetah"]')).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('ArrowRight'); // wraps around
   await expect(page.locator('[data-char="man"]')).toHaveAttribute('aria-checked', 'true');
   await page.click('[data-char="tiger"]');
@@ -455,4 +458,38 @@ test.describe('Google Analytics', () => {
       await expect(page.locator('#cookie-settings')).toBeVisible();
     });
   });
+});
+
+// ---- pause button, collecting and sounds ----
+test('the on-screen pause button pauses and RESUME continues the same run', async ({ page }) => {
+  await page.click('#play');
+  await page.click('#pause-btn');
+  await expect(page.locator('#pause')).toBeVisible();
+  const tick = await page.evaluate(() => window.__tigerGame.state.tick);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__tigerGame.state.tick)).toBe(tick);
+  await page.click('#resume');
+  await expect(page.locator('#countdown')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__tigerGame.state.tick), { timeout: 8000 }).toBeGreaterThan(tick);
+});
+
+test('collecting a flower adds to the score without page errors', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.click('#play');
+  await page.evaluate(() => {
+    window.__tigerGame.state.entities.push({ kind: 'pickup', type: 'jasmine', x: 330, y: 20, w: 30, h: 30, points: 60, group: 0 });
+  });
+  await expect.poll(() => page.evaluate(() => window.__tigerGame.state.pickups)).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  expect(errors).toEqual([]);
+});
+
+test('search engines get icons, a manifest and an indexable how-to-play page', async ({ page, request }) => {
+  for (const path of ['/favicon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/site.webmanifest']) {
+    expect((await request.get(path)).ok(), path).toBe(true);
+  }
+  await page.click('a.howto');
+  await expect(page.locator('h1')).toHaveText('How to play Vandalur Tiger Run');
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /coconut/);
 });

@@ -22,8 +22,14 @@ export const START_GAP = 280; // distance between tiger and man
 export const MAX_GAP = 400;
 export const CATCH_GAP = 50; // tiger grabs the man at this distance
 export const HIT_PENALTY = 120;
-export const PICKUP_BONUS = 45;
+export const PICKUP_BONUS = 28; // chaser pushed back per pickup
+export const PERFECT_BONUS = 100; // extra score for catching a whole jump arc
+export const PICKUP_REACH = 16; // pickups are forgiving: the catch box is this much bigger on every side
 export const INVULN_TIME = 1.3;
+/** Height above the feet of the runner's middle: pickup arcs are laid along the path this point travels. */
+export const BODY_MID = 46;
+/** A jump pressed this close to the ground while falling is remembered and fires on landing. */
+export const BUFFER_HEIGHT = 80;
 
 /**
  * Playable characters. `hit` is the collision box while running / sliding (px).
@@ -42,6 +48,10 @@ export const CHARACTERS = {
     id: 'tiger', name: 'Tiger', runner: 'tiger', chaser: 'elephant', chaserName: 'elephant',
     blurb: 'Runs from the elephant', hit: { w: 84, h: 80, slideW: 96, slideH: 44 },
   },
+  cheetah: {
+    id: 'cheetah', name: 'Cheetah chase', runner: 'man', chaser: 'cheetah', chaserName: 'cheetah',
+    blurb: 'Man runs from the cheetah', hit: { w: PLAYER_W, h: STAND_H, slideW: PLAYER_W + 22, slideH: SLIDE_H },
+  },
 };
 export const DEFAULT_CHARACTER = 'man';
 export const isCharacter = (id) => Object.prototype.hasOwnProperty.call(CHARACTERS, id);
@@ -55,9 +65,9 @@ export const OBSTACLE_TYPES = {
   frond: { w: 90, h: 46, y: 62, action: 'slide' },
 };
 export const PICKUP_TYPES = {
-  coconut: { w: 34, h: 34, points: 50 },
-  banana: { w: 38, h: 30, points: 50 },
-  jasmine: { w: 30, h: 30, points: 100 },
+  coconut: { w: 34, h: 34, points: 30 },
+  banana: { w: 38, h: 30, points: 30 },
+  jasmine: { w: 30, h: 30, points: 60 },
 };
 
 /** Small deterministic PRNG so tests (and replays) are reproducible. */
@@ -97,9 +107,14 @@ export function createState(seed = Date.now(), character = DEFAULT_CHARACTER) {
     stumble: 0,
     overReason: null,
     nextSpawn: 700, // distance (px) until the next spawn
-    player: { y: 0, vy: 0, onGround: true, sliding: false, wantSlide: false },
+    player: { y: 0, vy: 0, onGround: true, sliding: false, wantSlide: false, buffered: false },
     entities: [], // obstacles + pickups
-    events: [], // one-shot events for sound/FX: 'jump','hit','pickup','caught','roar'
+    events: [], // one-shot events for sound/FX: 'jump','land','hit','pickup','perfect','caught','roar'
+    groupSeq: 0, // id of the last pickup arc
+    groupTaken: {}, // arc id -> pickups caught so far
+    lastPickup: null, // { type, points, y } of the newest catch
+    combo: 0, // catches in quick succession
+    comboAt: -1, // state.time of the newest catch
     roarCooldown: 0,
   };
 }
@@ -115,13 +130,26 @@ export function start(state) {
 export function jump(state) {
   if (state.status !== 'running') return false;
   const p = state.player;
-  if (!p.onGround) return false;
+  if (!p.onGround) {
+    // pressed just before touching down: remember it, so a slightly early press is not wasted
+    if (!p.buffered && p.vy < 0 && p.y < BUFFER_HEIGHT) {
+      p.buffered = true;
+      state.inputs.push([state.tick, INPUT_JUMP]);
+    }
+    return false;
+  }
+  takeOff(state);
+  state.inputs.push([state.tick, INPUT_JUMP]);
+  return true;
+}
+
+function takeOff(state) {
+  const p = state.player;
   p.vy = JUMP_V;
   p.onGround = false;
   p.sliding = false;
+  p.buffered = false;
   state.events.push('jump');
-  state.inputs.push([state.tick, INPUT_JUMP]);
-  return true;
 }
 
 export function setSlide(state, on) {
@@ -132,7 +160,7 @@ export function setSlide(state, on) {
   if (on && p.onGround) p.sliding = true;
   if (!on) p.sliding = false;
   // Pressing slide in mid air makes you drop faster
-  if (on && !p.onGround) p.vy = Math.min(p.vy, -500);
+  if (on && !p.onGround) { p.vy = Math.min(p.vy, -500); p.buffered = false; }
 }
 
 export function playerBox(state) {
@@ -164,6 +192,25 @@ export function overlap(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
+const grow = (b, m) => ({ x: b.x - m, y: b.y - m, w: b.w + m * 2, h: b.h + m * 2 });
+
+function collect(state, e) {
+  e.taken = true;
+  state.pickups++;
+  state.score += e.points;
+  state.gap = Math.min(MAX_GAP, state.gap + PICKUP_BONUS);
+  state.combo = state.time - state.comboAt < 0.7 ? state.combo + 1 : 1;
+  state.comboAt = state.time;
+  state.lastPickup = { type: e.type, points: e.points, y: e.y + e.h / 2 };
+  state.events.push('pickup');
+  if (!e.group) return;
+  state.groupTaken[e.group] = (state.groupTaken[e.group] ?? 0) + 1;
+  if (state.groupTaken[e.group] === ARC_OFFSETS.length) {
+    state.score += PERFECT_BONUS;
+    state.events.push('perfect');
+  }
+}
+
 /** Spawn an obstacle (and sometimes pickups) at the right edge. */
 export function spawn(state) {
   const r = state.rng;
@@ -174,32 +221,36 @@ export function spawn(state) {
   if (roll < 0.22) type = 'frond';
   else type = names[Math.floor(r() * (names.length - 1))];
   const def = OBSTACLE_TYPES[type];
-  const x = W + 80;
+  const x = W + 260; // far enough right that a whole pickup arc starts off-screen
   state.entities.push({ kind: 'obstacle', type, x, y: def.y, w: def.w, h: def.h, hit: false });
 
-  // Reward pickups, floating in an arc a bit after the obstacle (or above it)
+  // Reward pickups. Over a ground obstacle they are laid exactly along the path of a jump whose highest point
+  // is above the obstacle, so one well-timed jump catches all of them at any running speed.
   if (r() < 0.65) {
     const pnames = Object.keys(PICKUP_TYPES);
     const ptype = r() < 0.15 ? 'jasmine' : pnames[Math.floor(r() * 2)];
     const pd = PICKUP_TYPES[ptype];
-    const jumpOver = def.action === 'jump';
-    const count = 3;
-    for (let i = 0; i < count; i++) {
-      const px = x + def.w / 2 - 60 + i * 60;
-      const arc = jumpOver ? 100 + [0, 1, 0][i] * 70 : 10; // fixed values: no Math.sin so every JS engine agrees
-      state.entities.push({
-        kind: 'pickup',
-        type: ptype,
-        x: px,
-        y: arc,
-        w: pd.w,
-        h: pd.h,
-        points: pd.points,
-        taken: false,
-      });
+    const centre = x + def.w / 2;
+    const add = (offset, y, group) => state.entities.push({
+      kind: 'pickup', type: ptype, x: centre + state.speed * offset - pd.w / 2, y, w: pd.w, h: pd.h,
+      points: pd.points, taken: false, group,
+    });
+    if (def.action === 'jump') {
+      const apex = JUMP_V / GRAVITY; // seconds from take-off to the top
+      const group = ++state.groupSeq;
+      for (const offset of ARC_OFFSETS) {
+        const t = apex + offset;
+        const feet = JUMP_V * t - 0.5 * GRAVITY * t * t; // plain arithmetic: identical in every JS engine
+        add(offset, feet + BODY_MID - pd.h / 2, group);
+      }
+    } else {
+      for (const offset of [-0.1, 0, 0.1]) add(offset, 10, 0); // low row: slide through it
     }
   }
 }
+
+/** When (seconds before/after the top of the jump) each pickup of an arc is met. */
+export const ARC_OFFSETS = [-0.26, -0.13, 0, 0.13, 0.26];
 
 export function difficulty(state) {
   return Math.min(1, state.distance / 30000);
@@ -234,7 +285,9 @@ export function step(state, rawDt) {
       p.y = 0;
       p.vy = 0;
       p.onGround = true;
+      state.events.push('land');
       if (p.wantSlide) p.sliding = true;
+      else if (p.buffered) takeOff(state);
     }
   }
 
@@ -258,13 +311,7 @@ export function step(state, rawDt) {
   for (const e of state.entities) {
     e.x -= v * dt;
     if (e.kind === 'pickup') {
-      if (!e.taken && overlap(pb, entityBox(e))) {
-        e.taken = true;
-        state.pickups++;
-        state.score += e.points;
-        state.gap = Math.min(MAX_GAP, state.gap + PICKUP_BONUS);
-        state.events.push('pickup');
-      }
+      if (!e.taken && overlap(pb, grow(entityBox(e), PICKUP_REACH))) collect(state, e);
     } else if (!e.hit && state.invuln <= 0 && overlap(pb, entityBox(e))) {
       e.hit = true;
       state.hits++;
@@ -364,13 +411,13 @@ export function validInputs(inputs, maxLen = 60000) {
 
 /** Small, JSON-safe description of a run in progress: seed + character + inputs. */
 export function serialize(state) {
-  return { v: 2, seed: state.seed, character: state.character, tick: state.tick, inputs: state.inputs.map((x) => [...x]) };
+  return { v: 3, seed: state.seed, character: state.character, tick: state.tick, inputs: state.inputs.map((x) => [...x]) };
 }
 
 /** Rebuild a running state from a snapshot by replaying it. Returns null for missing/invalid/finished runs. */
 export function restore(snap) {
   try {
-    if (!snap || snap.v !== 2 || !Number.isFinite(snap.seed) || !isInt(snap.tick) || snap.tick > MAX_RUN_TICKS) return null;
+    if (!snap || snap.v !== 3 || !Number.isFinite(snap.seed) || !isInt(snap.tick) || snap.tick > MAX_RUN_TICKS) return null;
     if (!isCharacter(snap.character) || !validInputs(snap.inputs)) return null;
     const s = replay(snap, { untilTick: snap.tick });
     return s.status === 'running' && s.tick === snap.tick ? s : null;

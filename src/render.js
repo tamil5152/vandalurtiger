@@ -412,52 +412,97 @@ function drawFrond(c, e, t) {
 
 // ---------- pickups ----------
 
+function drawCoconut(c) {
+  const g = c.createRadialGradient(-6, -6, 2, 0, 0, 19);
+  g.addColorStop(0, '#c5e86c');
+  g.addColorStop(1, '#4c8c1f');
+  c.fillStyle = g;
+  c.strokeStyle = '#234411';
+  c.lineWidth = 2.5;
+  c.beginPath(); // tender coconut (ilaneer)
+  c.moveTo(0, -14);
+  c.bezierCurveTo(14, -15, 19, -2, 15, 8);
+  c.bezierCurveTo(10, 19, -10, 19, -15, 8);
+  c.bezierCurveTo(-19, -2, -14, -15, 0, -14);
+  c.fill(); c.stroke();
+  c.strokeStyle = 'rgba(35,68,17,0.55)';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(0, -12); c.quadraticCurveTo(-9, 2, -3, 15);
+  c.moveTo(0, -12); c.quadraticCurveTo(10, 2, 5, 15);
+  c.stroke();
+  c.fillStyle = '#e8d38a';
+  c.strokeStyle = '#6d4c14';
+  c.beginPath();
+  c.moveTo(-8, -13); c.lineTo(-3, -19); c.lineTo(0, -15); c.lineTo(3, -19); c.lineTo(8, -13); c.quadraticCurveTo(0, -9, -8, -13);
+  c.fill(); c.stroke();
+}
+
+function drawBananas(c) {
+  for (const [rot, col] of [[0.45, '#e9a800'], [0.05, '#ffc61a'], [-0.38, '#ffdb3d']]) {
+    c.save();
+    c.translate(-9, -11);
+    c.rotate(rot);
+    c.fillStyle = col;
+    c.strokeStyle = '#6b4a00';
+    c.lineWidth = 1.8;
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.quadraticCurveTo(3, 24, 26, 20);
+    c.quadraticCurveTo(13, 14, 8, -1);
+    c.closePath();
+    c.fill(); c.stroke();
+    c.restore();
+  }
+  c.fillStyle = '#5d4a12';
+  c.fillRect(-14, -16, 8, 7);
+}
+
+function drawJasmine(c, t) {
+  c.strokeStyle = '#3f7d2a';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(0, 2); c.quadraticCurveTo(-4, 14, -14, 17);
+  c.stroke();
+  c.fillStyle = '#6aa83f';
+  c.beginPath();
+  c.ellipse(-11, 11, 7, 3.5, -0.5, 0, TAU);
+  c.fill();
+  c.save();
+  c.rotate(Math.sin(t * 2) * 0.25);
+  c.fillStyle = '#fffdf6';
+  c.strokeStyle = '#8c7a4a';
+  c.lineWidth = 1.6;
+  for (let i = 0; i < 6; i++) {
+    c.save();
+    c.rotate((i * TAU) / 6);
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.quadraticCurveTo(11, -8, 17, 0);
+    c.quadraticCurveTo(11, 8, 0, 0);
+    c.fill(); c.stroke();
+    c.restore();
+  }
+  c.fillStyle = '#f9b417';
+  c.beginPath();
+  c.arc(0, 0, 4.5, 0, TAU);
+  c.fill();
+  c.restore();
+}
+
 function drawPickup(c, e, t) {
   const bob = Math.sin(t * 6 + e.x * 0.02) * 3;
-  const cx = e.x + e.w / 2;
-  const cy = GROUND_Y - e.y - e.h / 2 + bob;
-  if (e.type === 'coconut') {
-    c.fillStyle = '#7cb342';
-    c.beginPath();
-    c.arc(cx, cy, 16, 0, TAU);
-    c.fill();
-    c.fillStyle = '#aed581';
-    c.beginPath();
-    c.arc(cx - 5, cy - 6, 5, 0, TAU);
-    c.fill();
-    c.fillStyle = '#e8d9a0';
-    c.beginPath();
-    c.arc(cx, cy - 14, 5, 0, TAU);
-    c.fill();
-  } else if (e.type === 'banana') {
-    c.strokeStyle = '#fdd835';
-    c.lineWidth = 9;
-    c.lineCap = 'round';
-    c.beginPath();
-    c.arc(cx, cy - 6, 15, 0.3, Math.PI - 0.3);
-    c.stroke();
-    c.strokeStyle = '#6d5b1a';
-    c.lineWidth = 3;
-    c.beginPath();
-    c.arc(cx, cy - 6, 15, 0.3, 0.45);
-    c.stroke();
-  } else {
-    // jasmine (malli) flower
-    c.fillStyle = '#ffffff';
-    c.strokeStyle = '#cdb98a';
-    c.lineWidth = 1;
-    for (let i = 0; i < 6; i++) {
-      const a = (i * TAU) / 6 + t;
-      c.beginPath();
-      c.ellipse(cx + Math.cos(a) * 8, cy + Math.sin(a) * 8, 6, 3.5, a, 0, TAU);
-      c.fill();
-      c.stroke();
-    }
-    c.fillStyle = '#fbc02d';
-    c.beginPath();
-    c.arc(cx, cy, 3.5, 0, TAU);
-    c.fill();
-  }
+  c.save();
+  c.translate(e.x + e.w / 2, GROUND_Y - e.y - e.h / 2 + bob);
+  const halo = c.createRadialGradient(0, 0, 4, 0, 0, 30);
+  halo.addColorStop(0, 'rgba(255,240,150,0.75)');
+  halo.addColorStop(1, 'rgba(255,240,150,0)');
+  c.fillStyle = halo;
+  c.fillRect(-30, -30, 60, 60);
+  if (e.type === 'coconut') drawCoconut(c);
+  else if (e.type === 'banana') drawBananas(c);
+  else drawJasmine(c, t);
+  c.restore();
 }
 
 let layerCanvas = null;
@@ -472,7 +517,7 @@ function getLayer() {
   return layerCtx;
 }
 
-/** Draws one frame. `fx` carries visual-only data (shake). */
+/** Draws one frame. `fx` carries visual-only data: shake, day/night phase, effects and frame time. */
 export function draw(c, state, t, fx = {}) {
   const dist = state.distance;
   c.save();
@@ -523,6 +568,7 @@ export function draw(c, state, t, fx = {}) {
 
   drawChaser(c, state, t, ch.chaser);
   drawRunner(c, state, t, ch.runner);
+  fx.effects?.draw(c, fx.dt ?? 0);
 
   // danger vignette
   const danger = Math.max(0, Math.min(1, (180 - state.gap) / 130));

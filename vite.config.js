@@ -30,23 +30,31 @@ function localApi() {
 }
 
 /**
- * SEO: knows the public site address (VITE_SITE_URL, or Vercel's production URL at build time) and adds the
- * canonical link, Open Graph/Twitter image and url, plus sitemap.xml and robots.txt. Locally it adds nothing absolute.
+ * SEO: knows the public site address (VITE_SITE_URL, or Vercel's production URL at build time) and adds each page's
+ * canonical link, Open Graph/Twitter image and url, structured-data url, plus sitemap.xml and robots.txt.
+ * Locally it adds nothing absolute.
  */
 function seo() {
   const raw = process.env.VITE_SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '');
   const site = raw.replace(/\/+$/, '').replace(/^["']|["']$/g, '');
   return {
     name: 'seo',
-    transformIndexHtml(html) {
+    transformIndexHtml(html, ctx) {
+      const page = `${site}${ctx.path.replace(/index\.html$/, '')}`;
       const tags = site
-        ? `<link rel="canonical" href="${site}/" />\n  <meta property="og:url" content="${site}/" />\n  <meta property="og:image" content="${site}/og.png" />\n  <meta name="twitter:image" content="${site}/og.png" />`
+        ? `<link rel="canonical" href="${page}" />\n  <meta property="og:url" content="${page}" />\n  <meta property="og:image" content="${site}/og.png" />\n  <meta name="twitter:image" content="${site}/og.png" />`
         : '';
-      return html.replace('<!--SEO_ABSOLUTE-->', tags);
+      let out = html.replace('<!--SEO_ABSOLUTE-->', tags);
+      if (site) out = out.replace('"@type": "VideoGame",', `"@type": "VideoGame",\n    "url": "${site}/",\n    "image": "${site}/og.png",`);
+      return out;
     },
     generateBundle() {
       if (!site) return;
-      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${site}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n` });
+      const today = new Date().toISOString().slice(0, 10);
+      const urls = [['/', '1.0'], ['/how-to-play.html', '0.7']]
+        .map(([path, priority]) => `  <url><loc>${site}${path}</loc><lastmod>${today}</lastmod><priority>${priority}</priority></url>`)
+        .join('\n');
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n` });
       this.emitFile({ type: 'asset', fileName: 'robots.txt', source: `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${site}/sitemap.xml\n` });
     },
   };
@@ -54,6 +62,6 @@ function seo() {
 
 export default defineConfig({
   plugins: [localApi(), seo()],
-  build: { outDir: 'dist', sourcemap: false },
+  build: { outDir: 'dist', sourcemap: false, rollupOptions: { input: ['index.html', 'how-to-play.html'] } },
   test: { include: ['tests/**/*.test.js'], environment: 'node' },
 });

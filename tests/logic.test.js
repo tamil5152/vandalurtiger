@@ -306,8 +306,9 @@ describe('replay, save and resume (reload / tab switch)', () => {
 
 describe('character selection', () => {
   const runningAs = (id, seed = 1) => { const s = createState(seed, id); start(s); return s; };
-  it('offers man, lady and tiger, each with a chaser', () => {
-    expect(Object.keys(CHARACTERS)).toEqual(['man', 'lady', 'tiger']);
+  it('offers man, lady, tiger and cheetah chase, each with a chaser', () => {
+    expect(Object.keys(CHARACTERS)).toEqual(['man', 'lady', 'tiger', 'cheetah']);
+    expect(CHARACTERS.cheetah.chaser).toBe('cheetah');
     expect(CHARACTERS.man.chaser).toBe('tiger');
     expect(CHARACTERS.lady.chaser).toBe('tiger');
     expect(CHARACTERS.tiger.runner).toBe('tiger');
@@ -325,7 +326,7 @@ describe('character selection', () => {
     expect(t.w).toBeGreaterThan(m.w);
     expect(t.h).toBeLessThan(m.h);
   });
-  it.each(['man', 'lady', 'tiger'])('%s can slide under the garland but is hit when standing', (id) => {
+  it.each(['man', 'lady', 'tiger', 'cheetah'])('%s can slide under the garland but is hit when standing', (id) => {
     const hit = (slide) => {
       const s = runningAs(id); s.nextSpawn = 1e9;
       if (slide) setSlide(s, true);
@@ -336,7 +337,7 @@ describe('character selection', () => {
     expect(hit(false)).toBe(1);
     expect(hit(true)).toBe(0);
   });
-  it.each(['man', 'lady', 'tiger'])('%s can jump over every ground obstacle', (id) => {
+  it.each(['man', 'lady', 'tiger', 'cheetah'])('%s can jump over every ground obstacle', (id) => {
     for (const type of ['rock', 'pot', 'cart', 'cow']) {
       const s = runningAs(id); s.nextSpawn = 1e9; s.gap = 300;
       const d = OBSTACLE_TYPES[type];
@@ -349,7 +350,7 @@ describe('character selection', () => {
       expect(s.hits, `${id} vs ${type}`).toBe(0);
     }
   });
-  it.each(['man', 'lady', 'tiger'])('a perfect bot survives a long run as %s', (id) => {
+  it.each(['man', 'lady', 'tiger', 'cheetah'])('a perfect bot survives a long run as %s', (id) => {
     const s = runningAs(id, 21);
     for (let i = 0; i < 60 * 90 && s.status === 'running'; i++) {
       const next = s.entities.filter((e) => e.kind === 'obstacle' && e.x + e.w > PLAYER_X - 40).sort((a, b) => a.x - b.x)[0];
@@ -366,5 +367,66 @@ describe('character selection', () => {
     const snap = JSON.parse(JSON.stringify(serialize(runningAs('tiger'))));
     expect(snap.character).toBe('tiger');
     expect(restore(snap).character).toBe('tiger');
+  });
+});
+
+// ---------- perfect collecting jump ----------
+import { JUMP_V as _JV, GRAVITY as _G, PERFECT_BONUS, ARC_OFFSETS } from '../src/logic.js';
+
+/** Put one rock with a pickup arc in front of the runner and jump `late` seconds off the ideal moment. */
+function arcRun(character, speed, late = 0) {
+  const s = createState(1, character); start(s);
+  s.speed = speed;
+  s.distance = ((speed - START_SPEED) / (MAX_SPEED - START_SPEED)) * 30000; // keeps the speed where we set it
+  const rolls = [0.5, 0.0, 0.1, 0.9, 0.1]; // obstacle roll, type = rock, pickups yes, not jasmine, coconut
+  s.rng = () => rolls.shift() ?? 0.5;
+  spawn(s);
+  s.nextSpawn = 1e9;
+  const rock = s.entities.find((e) => e.kind === 'obstacle');
+  const total = s.entities.filter((e) => e.kind === 'pickup').length;
+  let jumped = false, perfect = false;
+  for (let i = 0; i < 120 * 5 && s.status === 'running'; i++) {
+    const timeToRock = (rock.x + rock.w / 2 - PLAYER_X) / s.speed;
+    if (!jumped && timeToRock <= _JV / _G - late) jumped = jump(s);
+    step(s, TICK);
+    if (s.events.includes('perfect')) perfect = true;
+  }
+  return { total, caught: s.pickups, perfect, hits: s.hits, score: s.score };
+}
+
+describe('pickup arcs follow the jump', () => {
+  const speeds = [START_SPEED, 520, MAX_SPEED];
+  const ids = Object.keys(CHARACTERS);
+  it.each(ids.flatMap((id) => speeds.map((v) => [id, v])))('one jump catches all of them (%s at %i px/s)', (id, v) => {
+    const r = arcRun(id, v);
+    expect(r.total).toBe(ARC_OFFSETS.length);
+    expect(r.caught).toBe(r.total);
+    expect(r.perfect).toBe(true);
+    expect(r.hits).toBe(0);
+    expect(r.score).toBeGreaterThan(PERFECT_BONUS);
+  });
+  it.each([-0.08, -0.04, 0.04, 0.08])('is forgiving when the jump is %f s off', (late) => {
+    for (const id of ids) for (const v of speeds) expect(arcRun(id, v, late).caught).toBe(ARC_OFFSETS.length);
+  });
+  it('cannot be collected just by running under the arc', () => {
+    for (const id of ids) {
+      const r = arcRun(id, START_SPEED, -10); // never jumps in time
+      expect(r.caught).toBe(0);
+    }
+  });
+});
+
+describe('early jump press', () => {
+  it('pressed just before landing, it jumps again on touchdown and replays identically', () => {
+    const s = createState(5); start(s);
+    s.nextSpawn = 1e9;
+    jump(s);
+    while (!(s.player.vy < 0 && s.player.y < 50)) step(s, TICK);
+    expect(jump(s)).toBe(false); // still in the air
+    let jumps = 0;
+    for (let i = 0; i < 40; i++) { step(s, TICK); if (s.events.includes('jump')) jumps++; }
+    expect(jumps).toBe(1);
+    expect(s.player.onGround).toBe(false);
+    expect(s.inputs.length).toBe(2);
   });
 });

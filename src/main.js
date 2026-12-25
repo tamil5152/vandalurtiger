@@ -1,6 +1,6 @@
 import {
   createState, start, step, jump, setSlide, displayScore, loadBest, saveBest,
-  serialize, restore, TICK, MAX_GAP, CATCH_GAP, CHARACTERS, DEFAULT_CHARACTER, isCharacter,
+  serialize, restore, TICK, MAX_GAP, CATCH_GAP, CHARACTERS, DEFAULT_CHARACTER, isCharacter, PERFECT_BONUS,
 } from './logic.js';
 import { startRun, submitRun, fetchBoard, leaderboardEnabled, savedName, saveName } from './net.js';
 import { inject as injectVercelAnalytics } from '@vercel/analytics';
@@ -8,6 +8,7 @@ import { createAnalytics } from './analytics.js';
 import { drawPreview } from './characters.js';
 import { advance, chase, nextStage } from './daynight.js';
 import { draw } from './render.js';
+import { createFx } from './fx.js';
 import { createAudio } from './audio.js';
 
 const canvas = document.getElementById('game');
@@ -32,6 +33,7 @@ analytics.init();
 if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) injectVercelAnalytics();
 
 const audio = createAudio();
+const effects = createFx();
 const cards = [...document.querySelectorAll('.char')];
 const previews = cards.map((b) => ({ id: b.dataset.char, ctx: b.querySelector('canvas').getContext('2d'), w: 260, h: 130 }));
 
@@ -66,6 +68,7 @@ const SUBS = {
   man: 'The Vandalur tiger is right behind you. Run, machan, run!',
   lady: 'The Vandalur tiger is right behind you. Run for your life!',
   tiger: 'A wild temple elephant is stomping behind you. Run, tiger, run!',
+  cheetah: 'A hungry cheetah is closing in. Run faster than ever, machan!',
 };
 function selectChar(id, persist = true) {
   if (!isCharacter(id)) return;
@@ -152,6 +155,7 @@ function hidePauseUi() {
 
 function begin() {
   audio.unlock();
+  effects.clear();
   hidePauseUi();
   clearSave();
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
@@ -223,7 +227,8 @@ window.addEventListener('pagehide', saveGame);
 addEventListener('keydown', (e) => {
   const k = e.code;
   if (e.target?.closest?.('input, textarea')) return; // typing a name: not game controls
-  if (e.target?.closest?.('a.bmc') && (k === 'Enter' || k === 'Space')) return; // keyboard-activating the support link must not also start a run
+  // keyboard-activating the support link or a HUD button must not also jump or start a run
+  if (e.target?.closest?.('a.bmc, a.howto, #pause-btn, #mute') && (k === 'Enter' || k === 'Space')) return;
   if (!el.board.hidden) { if (k === 'Escape') closeBoard(); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(k)) e.preventDefault();
   if (e.repeat) return;
@@ -275,6 +280,7 @@ function toggleMute() {
 }
 for (const a of document.querySelectorAll('a.bmc')) a.addEventListener('click', () => setTimeout(() => a.blur(), 0));
 el.mute.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(); el.mute.blur(); });
+$('pause-btn').addEventListener('click', (e) => { e.stopPropagation(); pauseGame('manual'); e.currentTarget.blur(); });
 
 // ---------- loop ----------
 function frame(now) {
@@ -297,7 +303,10 @@ function frame(now) {
       step(state, TICK);
       acc -= TICK;
       for (const ev of state.events) {
-        audio.play(ev, CHARACTERS[state.character].chaser);
+        audio.play(ev, CHARACTERS[state.character].chaser, { type: state.lastPickup?.type, combo: state.combo });
+        if (ev === 'pickup') effects.pickup(state.lastPickup, state.combo);
+        if (ev === 'perfect') effects.perfect(PERFECT_BONUS);
+        if (ev === 'land') effects.land();
         if (ev === 'hit') shake = 14;
         if (ev === 'caught') shake = 24;
       }
@@ -314,7 +323,7 @@ function frame(now) {
   }
   phase = chase(phase, phaseTarget, dt);
   shake = Math.max(0, shake - dt * 60);
-  draw(ctx, state, clock, { shake, phase });
+  draw(ctx, state, clock, { shake, phase, effects, dt: paused ? 0 : dt });
   if (!el.menu.hidden || !el.over.hidden) for (const pv of previews) drawPreview(pv.ctx, pv.w, pv.h, pv.id, performance.now() / 1000);
 
   if (state.status === 'running') {

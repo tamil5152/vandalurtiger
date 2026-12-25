@@ -25,8 +25,8 @@ canvas { width:100%; height:100%; display:block; image-rendering:auto; }
 #meter.danger #meter-fill { background-color:#d32f2f; }
 #meter.danger { animation:pulse .5s infinite alternate; }
 @keyframes pulse { to { box-shadow:0 0 1.5cqw #f00; } }
-#mute { pointer-events:auto; display:flex; align-items:center; justify-content:center; width:5.2cqw; color:#7b1fa2; background:#fff8e1e6; border:.25cqw solid #7b1fa2; border-radius:1cqw; cursor:pointer; box-shadow:0 .3cqw 0 #0003; }
-#mute svg { width:3cqw; height:3cqw; display:block; }
+.hud-btn { pointer-events:auto; display:flex; align-items:center; justify-content:center; padding:0; width:5.2cqw; color:#7b1fa2; background:#fff8e1e6; border:.25cqw solid #7b1fa2; border-radius:1cqw; cursor:pointer; box-shadow:0 .3cqw 0 #0003; }
+.hud-btn svg { width:3cqw; height:3cqw; display:block; }
 #mute .ico-off, #mute.off .ico-on { display:none; }
 #mute.off .ico-off { display:block; }
 #mute.off { color:#9e9e9e; border-color:#9e9e9e; }
@@ -47,7 +47,7 @@ canvas { width:100%; height:100%; display:block; image-rendering:auto; }
 .final { font-size:2.6cqw; margin:0 0 2cqw; }
 .big { font:inherit; font-weight:800; font-size:2.6cqw; padding:.7cqw 5cqw; color:#fff; background:linear-gradient(#ff9800,#e65100); border:.35cqw solid #7b1fa2; border-radius:2cqw; cursor:pointer; box-shadow:0 .7cqw 0 #7b1fa2; }
 .big:active { transform:translateY(.5cqw); box-shadow:0 .2cqw 0 #7b1fa2; }
-.big:focus-visible, #mute:focus-visible { outline:.4cqw solid #1565c0; outline-offset:.3cqw; }
+.big:focus-visible, .hud-btn:focus-visible { outline:.4cqw solid #1565c0; outline-offset:.3cqw; }
 .how { list-style:none; padding:0; margin:1.6cqw 0 0; font-size:1.45cqw; line-height:1.9; }
 kbd { background:#fff; border:.2cqw solid #7b1fa2; border-radius:.6cqw; padding:0 .8cqw; font-family:inherit; font-weight:800; }
 
@@ -63,11 +63,11 @@ kbd { background:#fff; border:.2cqw solid #7b1fa2; border-radius:.6cqw; padding:
 .link { font:inherit; font-size:1.8cqw; margin-top:2cqw; background:none; border:0; color:#ffe082; text-decoration:underline; cursor:pointer; }
 #countdown { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:22cqw; font-weight:800; color:#fff8e1; text-shadow:.6cqw .6cqw 0 #7b1fa2, 0 0 4cqw #000a; background:rgba(30,12,4,.35); pointer-events:none; }
 
-#chars { display:flex; gap:1.6cqw; margin:0 0 1.6cqw; }
-.char { font:inherit; width:23cqw; padding:.7cqw .7cqw 1cqw; background:#fff8e1; border:.3cqw solid #c9a66b; border-radius:1.4cqw; cursor:pointer; display:flex; flex-direction:column; align-items:center; color:#3b1d06; box-shadow:0 .5cqw 0 #0002; transition:transform .12s, border-color .12s; }
+#chars { display:flex; gap:1.3cqw; margin:0 0 1.6cqw; }
+.char { font:inherit; width:21.5cqw; padding:.7cqw .7cqw 1cqw; background:#fff8e1; border:.3cqw solid #c9a66b; border-radius:1.4cqw; cursor:pointer; display:flex; flex-direction:column; align-items:center; color:#3b1d06; box-shadow:0 .5cqw 0 #0002; transition:transform .12s, border-color .12s; }
 .char canvas { width:100%; aspect-ratio:2/1; border-radius:.9cqw; display:block; background:#cde; }
-.char b { font-size:2.2cqw; margin-top:.5cqw; }
-.char small { font-size:1.35cqw; opacity:.8; }
+.char b { font-size:2cqw; margin-top:.5cqw; }
+.char small { font-size:1.25cqw; opacity:.8; }
 .char:hover { transform:translateY(-.4cqw); }
 .char[aria-checked="true"] { border-color:var(--maroon); background:#fff; box-shadow:0 0 0 .35cqw #f2c14e, 0 .5cqw 0 #7b1fa2; transform:translateY(-.4cqw); }
 .char:focus-visible { outline:.4cqw solid #1565c0; outline-offset:.3cqw; }
@@ -77,6 +77,7 @@ kbd { background:#fff; border:.2cqw solid #7b1fa2; border-radius:.6cqw; padding:
 .ghost:hover { background:#fff; }
 .ghost.dark { margin-top:1.4cqw; }
 .link.tiny { font-size:1.2cqw; margin-top:.6cqw; color:#7b1fa2; }
+.menu-links { display:flex; gap:2cqw; margin:0; }
 .submit { margin:0 0 .8cqw; display:flex; flex-direction:column; align-items:center; }
 .submit label { font-size:1.5cqw; font-weight:700; margin-bottom:.5cqw; }
 .submit .row { display:flex; gap:1cqw; }
