@@ -12,7 +12,7 @@ import { createFx } from './fx.js';
 import { createAudio } from './audio.js';
 
 const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
+const ctx = canvas.getContext('2d', { alpha: false }); // opaque: cheaper to put on screen
 const $ = (id) => document.getElementById(id);
 const el = {
   hud: $('hud'), menu: $('menu'), over: $('over'), touch: $('touch'), pause: $('pause'), countdown: $('countdown'),
@@ -155,6 +155,8 @@ function hidePauseUi() {
 
 function begin() {
   audio.unlock();
+  shown.clear(); // the HUD starts again from scratch
+  lastHud = 0;
   effects.clear();
   hidePauseUi();
   clearSave();
@@ -283,6 +285,18 @@ el.mute.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(); el
 $('pause-btn').addEventListener('click', (e) => { e.stopPropagation(); pauseGame('manual'); e.currentTarget.blur(); });
 
 // ---------- loop ----------
+const MENU_FRAME_MS = 1000 / 30; // the menu needs far fewer frames than a run
+let lastPaint = 0;
+let lastPreview = 0;
+let lastHud = 0;
+let stillKey = null; // set while the picture is frozen (paused), so it is not redrawn
+const shown = new Map(); // HUD values already on screen: touching the page costs time, so only write changes
+function put(key, value, apply) {
+  if (shown.get(key) === value) return;
+  shown.set(key, value);
+  apply(value);
+}
+
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
@@ -323,16 +337,28 @@ function frame(now) {
   }
   phase = chase(phase, phaseTarget, dt);
   shake = Math.max(0, shake - dt * 60);
-  draw(ctx, state, clock, { shake, phase, effects, dt: paused ? 0 : dt });
-  if (!el.menu.hidden || !el.over.hidden) for (const pv of previews) drawPreview(pv.ctx, pv.w, pv.h, pv.id, performance.now() / 1000);
+  const menuUp = !el.menu.hidden || !el.over.hidden;
+  const still = paused && shake === 0 ? `${state.seed}:${state.tick}:${phase}` : null;
+  if ((still === null || still !== stillKey) && (!menuUp || now - lastPaint >= MENU_FRAME_MS)) {
+    // a frozen picture is drawn only once, so it has to be complete
+    draw(ctx, state, clock, { shake, phase, effects, dt: paused ? 0 : dt, lead: paused ? 0 : acc, settle: paused });
+    lastPaint = now;
+    stillKey = still;
+  }
+  if (menuUp && now - lastPreview >= MENU_FRAME_MS) {
+    for (const pv of previews) drawPreview(pv.ctx, pv.w, pv.h, pv.id, now / 1000);
+    lastPreview = now;
+  }
 
-  if (state.status === 'running') {
-    el.score.textContent = displayScore(state);
+  // reading speed, not frame rate: ten updates a second is plenty
+  if (state.status === 'running' && now - lastHud >= 100) {
+    lastHud = now;
     const pct = Math.max(0, Math.min(1, (state.gap - CATCH_GAP) / (MAX_GAP - CATCH_GAP)));
-    el.fill.style.width = `${(pct * 100).toFixed(0)}%`;
-    el.meter.classList.toggle('danger', pct < 0.3);
-    el.meter.classList.toggle('warn', pct >= 0.3 && pct < 0.55);
-    el.meterM.textContent = `${Math.max(0, Math.round((state.gap - CATCH_GAP) / 20))} m`;
+    put('score', displayScore(state), (v) => { el.score.textContent = v; });
+    // sliding the bar (rather than resizing it) moves it without a new page layout
+    put('fill', `translateX(${((pct - 1) * 100).toFixed(0)}%)`, (v) => { el.fill.style.transform = v; });
+    put('level', pct < 0.3 ? 'danger' : pct < 0.55 ? 'warn' : '', (v) => { el.meter.className = v; });
+    put('metres', `${Math.max(0, Math.round((state.gap - CATCH_GAP) / 20))} m`, (v) => { el.meterM.textContent = v; });
   }
   requestAnimationFrame(frame);
 }

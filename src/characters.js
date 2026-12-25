@@ -1,11 +1,21 @@
 // The characters on screen: which drawing to use for each runner and chaser, and how far apart they are drawn.
-// The artwork itself lives in src/art/ (all drawn with vectors, no image files).
+// The artwork itself lives in src/art/ (all drawn with vectors, no image files); each pose is cached.
 import { GROUND_Y, PLAYER_X, CATCH_GAP, CHARACTERS } from './logic.js';
 import { drawHuman } from './art/human.js';
 import { drawCat } from './art/cat.js';
 import { drawElephant } from './art/elephant.js';
+import { drawPose } from './art/cache.js';
 import { TAU } from './art/shapes.js';
 import { stride } from './gait.js';
+
+const FRAMES = 24; // poses per stride: more than the screen can show at these cadences
+const RUNNER_TIGER_SCALE = 0.66;
+const BOX = { // [left, top, width, height] around each character's origin (x, ground)
+  human: [-110, -165, 200, 180],
+  cat: [-265, -165, 345, 182],
+  runnerTiger: [-180, -125, 240, 140],
+  elephant: [-290, -270, 470, 290],
+};
 
 /** Map the logical chaser gap to how far (px) its head is drawn from the runner. */
 export function tigerVisualGap(gap) {
@@ -24,44 +34,65 @@ function dust(c, x, ground, dist, strength = 1, scale = 1) {
 }
 
 const chaserOpen = (state) => Math.max(0, Math.min(1, (260 - state.gap) / 190));
+const snap = (value, steps) => Math.round(value * steps) / steps;
+const pose = (u) => Math.floor(u * FRAMES) % FRAMES;
+// in the air the pose follows the vertical speed; outside this range it no longer changes
+const snapVy = (vy) => Math.max(-600, Math.min(600, Math.round(vy / 100) * 100));
 
 /** The animal chasing the player (tiger, cheetah or elephant), drawn behind the runner. */
 export function drawChaser(c, state, t, kind) {
   const x = PLAYER_X - tigerVisualGap(state.gap);
   const open = chaserOpen(state);
+  const frame = pose(stride(state, kind, t));
+  const u = frame / FRAMES;
   if (kind === 'elephant') {
     dust(c, x - 165, GROUND_Y, state.distance, 1.5, 1.6);
-    drawElephant(c, { x, ground: GROUND_Y, u: stride(state, 'elephant', t), t, open });
+    const trunk = snap(open, 4);
+    drawPose(c, `elephant:${frame}:${trunk}`, BOX.elephant, x, GROUND_Y, (g) => drawElephant(g, { x: 0, ground: 0, u, open: trunk }));
   } else {
     dust(c, x - 120, GROUND_Y, state.distance, 1, 1);
-    drawCat(c, { x, ground: GROUND_Y, species: kind, u: stride(state, kind, t), t, open: 0.15 + open * 0.85 });
+    const jaw = snap(0.15 + open * 0.85, 3);
+    drawPose(c, `${kind}:${frame}:${jaw}`, BOX.cat, x, GROUND_Y, (g) => drawCat(g, { x: 0, ground: 0, species: kind, u, open: jaw }));
   }
+}
+
+function drawRunnerTiger(c, state, t) {
+  const p = state.player;
+  const air = !p.onGround;
+  const crouch = p.sliding && !air ? 36 : 0;
+  const open = state.gap < 170 ? 0.55 : 0.2; // panting; wider when the elephant is close
+  const vy = air ? snapVy(p.vy ?? 0) : 0;
+  const frame = air || crouch ? 0 : pose(stride(state, 'tigerRunner', t));
+  if (!air) dust(c, PLAYER_X - 30, GROUND_Y, state.distance, 0.8, 0.6);
+  c.translate(PLAYER_X + 45, GROUND_Y - p.y);
+  if (state.stumble > 0) c.rotate(Math.sin(t * 40) * 0.06);
+  drawPose(c, `runner-tiger:${air ? `air${vy}` : crouch ? 'slide' : frame}:${open}`, BOX.runnerTiger, 0, 0, (g) => drawCat(g, {
+    x: 0, ground: 0, scale: RUNNER_TIGER_SCALE, species: 'tiger', u: frame / FRAMES, open, crouch, air, vy, shadow: false,
+  }));
+}
+
+function drawRunnerHuman(c, state, t, kind) {
+  const p = state.player;
+  const air = !p.onGround;
+  const sliding = !air && p.sliding;
+  const scared = state.gap < 170;
+  const vy = air ? snapVy(p.vy ?? 0) : 0;
+  const frame = air || sliding ? 0 : pose(stride(state, kind, t));
+  if (!air && !sliding) dust(c, PLAYER_X - 14, GROUND_Y, state.distance, 0.7, 0.5);
+  c.translate(PLAYER_X, GROUND_Y - p.y);
+  if (state.stumble > 0) c.rotate(Math.sin(t * 38) * 0.12);
+  const what = air ? `air${vy}` : sliding ? 'slide' : frame;
+  drawPose(c, `${kind}:${what}:${scared}`, BOX.human, 0, 0, (g) => drawHuman(g, {
+    x: 0, ground: 0, kind, u: frame / FRAMES, air, vy, sliding, scared,
+  }));
 }
 
 /** The character the player controls. */
 export function drawRunner(c, state, t, kind) {
-  const p = state.player;
-  const blink = state.invuln > 0 && Math.floor(t * 14) % 2 === 0;
   c.save();
-  if (blink) c.globalAlpha = 0.45;
-  if (kind === 'tiger') {
-    const scale = 0.66;
-    const air = !p.onGround;
-    if (!air) dust(c, PLAYER_X - 30, GROUND_Y, state.distance, 0.8, 0.6);
-    drawCat(c, {
-      x: PLAYER_X + 45, ground: GROUND_Y - p.y, scale, species: 'tiger',
-      u: stride(state, 'tigerRunner', t), t,
-      open: state.gap < 170 ? 0.55 : 0.2, // panting; wider when the elephant is close
-      crouch: p.sliding && !air ? 36 : 0, air, vy: p.vy ?? 0, shadow: false,
-      tilt: state.stumble > 0 ? Math.sin(t * 40) * 0.06 : 0,
-    });
-  } else {
-    if (p.onGround && !p.sliding) dust(c, PLAYER_X - 14, GROUND_Y, state.distance, 0.7, 0.5);
-    drawHuman(c, {
-      x: PLAYER_X, ground: GROUND_Y - p.y, kind, u: stride(state, kind, t), t,
-      air: !p.onGround, vy: p.vy ?? 0, sliding: p.sliding, stumble: state.stumble, scared: state.gap < 170,
-    });
-  }
+  if (state.invuln > 0 && Math.floor(t * 14) % 2 === 0) c.globalAlpha = 0.45; // blink after a hit
+  if (kind === 'tiger') drawRunnerTiger(c, state, t);
+  else drawRunnerHuman(c, state, t, kind);
   c.restore();
 }
 

@@ -17,8 +17,9 @@ const clocks = new WeakMap(); // run -> { who: { t, u } }
  * speed never makes the legs jump, and it stands still while the animation clock `t` is paused.
  */
 export function stride(state, who, t) {
-  let run = clocks.get(state);
-  if (!run) clocks.set(state, (run = {}));
+  const key = state.gaitKey ?? state; // the renderer may pass a moved-on copy of the run
+  let run = clocks.get(key);
+  if (!run) clocks.set(key, (run = {}));
   const hz = cadence(who, state.speed);
   const c = run[who];
   if (!c) run[who] = { t, u: (t * hz) % 1 };

@@ -24,10 +24,11 @@ function leg(c, root, foot, far, hind) {
   return s;
 }
 
-/** o: { x, ground, u (stride phase 0..1), t, open } */
+/** o: { x, ground, u (stride phase 0..1), open (trunk raised 0..1) } */
 export function drawElephant(c, o) {
-  const { t, open } = o;
+  const { open } = o;
   const u = wrap(o.u);
+  const a = TAU * u; // every swing below completes with the stride, so the cycle loops
   const bob = Math.sin(TAU * 2 * u) * 2.4;
   c.save();
   c.translate(o.x, o.ground);
@@ -39,7 +40,7 @@ export function drawElephant(c, o) {
   leg(c, { x: shoulder.x + 22, y: shoulder.y }, footCycle(u, 0.75), true, false);
 
   // tail
-  const tail = Math.sin(t * 3.4) * 7;
+  const tail = Math.sin(a) * 7;
   const tailShape = shape().chain([[-224, -142 + bob, 5.5], [-236 - tail * 0.5, -112 + bob, 3], [-238 - tail, -82, 2.4]]);
   paint(c, tailShape, FAR, LINE);
   paint(c, shape().blob([[-240 - tail, -88], [-232 - tail * 1.2, -68], [-240 - tail * 1.4, -60, 1], [-247 - tail * 1.1, -72]]), '#241f1c', null);
@@ -57,7 +58,7 @@ export function drawElephant(c, o) {
   });
 
   // caparison: red cloth with gold border and tassels
-  const sway = Math.sin(t * 5) * 2;
+  const sway = Math.sin(a * 2) * 2;
   const cloth = shape().blob([[-76, -184 + bob, 1], [-124, -178 + bob], [-172, -181 + bob, 1], [-180 + sway, -112 + bob, 1], [-128 + sway, -104 + bob], [-72 + sway, -114 + bob, 1]]);
   paint(c, cloth, vertical(c, -184, -104, '#d3222a', '#8f0f15'), LINE, 1.3);
   inside(c, cloth, () => {
@@ -94,8 +95,8 @@ export function drawElephant(c, o) {
   // trunk: hangs and swings, rises to trumpet when the runner is near
   const N = 11;
   let x = 14, y = -136 + hb;
-  let angle = 1.42 - open * 2.1 + Math.sin(t * 3 + u * TAU) * 0.14 * (1 - open);
-  const curl = -0.015 + open * 0.13 + Math.sin(t * 2.2) * 0.025;
+  let angle = 1.42 - open * 2.1 + Math.sin(a) * 0.14 * (1 - open);
+  const curl = -0.015 + open * 0.13 + Math.sin(a + 1.3) * 0.025;
   const pts = [[x, y, 19]];
   for (let i = 1; i <= N; i++) {
     x += Math.cos(angle) * 11; y += Math.sin(angle) * 11;
@@ -131,7 +132,7 @@ export function drawElephant(c, o) {
   for (const [gx, gy, col] of [[2, -184, '#c62828'], [13, -179, '#1f7a54'], [20, -167, '#c62828'], [24, -153, '#1f7a54'], [24, -143, '#c62828']]) dot(c, gx, gy + hb, 2.6, col);
 
   // ear
-  const flap = 0.84 + 0.16 * Math.sin(t * 5.5 + 1);
+  const flap = 0.84 + 0.16 * Math.sin(a + 1);
   c.save();
   c.translate(-28, -158 + hb);
   c.scale(flap, 1);

@@ -137,19 +137,24 @@ function paintBody(c, P, spec, species, S, H, arch, body) {
         if (i % 2) line(c, '#1d0f06', 2.6, p.x + 8, p.y + len * 0.75, p.x + 12, p.y + len, p.x + 9 + lean * 0.4, p.y + len + 14);
       });
     } else {
+      c.fillStyle = '#2a1a0a';
+      c.beginPath();
       for (const [t, v, r] of SPOTS) {
         const p = along(t);
-        oval(c, p.x, p.y + 5 + v * (spec.back + spec.chest * 0.85), r * 1.1, r, 0.4, '#2a1a0a');
+        const y = p.y + 5 + v * (spec.back + spec.chest * 0.85);
+        c.moveTo(p.x + r * 1.1, y);
+        c.ellipse(p.x, y, r * 1.1, r, 0.4, 0, TAU);
       }
+      c.fill();
       line(c, 'rgba(80,50,10,0.5)', 5, H.x - 6, H.y - spec.back - 2, M.x, M.y - spec.back - arch - 2, S.x, S.y - spec.back - 6);
     }
     line(c, 'rgba(255,225,160,0.55)', 2.4, H.x - 2, H.y - spec.back + 3, M.x, M.y - spec.back - arch + 3, S.x - 4, S.y - spec.back + 1);
   });
 }
 
-function drawTail(c, P, spec, species, H, u, t) {
+function drawTail(c, P, spec, species, H, u) {
   const { len, r0, r1 } = spec.tail;
-  const sway = Math.sin(TAU * u + 1.2), flick = Math.sin(t * 5) * 3;
+  const sway = Math.sin(TAU * u + 1.2), flick = Math.sin(TAU * 2 * u) * 3;
   const p0 = { x: H.x - 13, y: H.y - spec.back * 0.6 };
   const p1 = { x: p0.x - len * 0.34, y: p0.y + 8 + sway * 6 };
   const p2 = { x: p0.x - len * 0.72, y: p0.y + 10 + sway * 14 };
@@ -175,7 +180,7 @@ function drawTail(c, P, spec, species, H, u, t) {
   paint(c, shape().chain([pts[N - 2], pts[N - 1], pts[N]]), species === 'tiger' ? '#1d0f06' : '#fff8e8', P.line, 1);
 }
 
-function drawHead(c, P, species, at, scale, open, t, tilt) {
+function drawHead(c, P, species, at, scale, open, u, tilt) {
   const tiger = species === 'tiger';
   c.save();
   c.translate(at.x, at.y);
@@ -256,14 +261,14 @@ function drawHead(c, P, species, at, scale, open, t, tilt) {
     c.beginPath(); c.moveTo(nx - 13, 8.5); c.lineTo(nx - 11, 17); c.lineTo(nx - 8, 9); c.fill();
   }
   for (let i = 0; i < 3; i++) for (let k = 0; k < 2; k++) dot(c, nx - 12 + i * 3.6, 2 + k * 3.2, 0.7, P.line);
-  const twitch = Math.sin(t * 8) * 1.5;
+  const twitch = Math.sin(TAU * u) * 1.5;
   for (let i = 0; i < 3; i++) line(c, 'rgba(255,255,255,0.9)', 0.9, nx - 9, 3 + i * 2.4, nx - 4, 6 + i * 6 + twitch, nx - 20, 12 + i * 7 + twitch);
   ear(-8, -19, false);
   c.restore();
 }
 
 /**
- * o: { x, ground, scale, u (stride phase 0..1), open (mouth 0..1), t, species: 'tiger'|'cheetah',
+ * o: { x, ground, scale, u (stride phase 0..1), open (mouth 0..1), species: 'tiger'|'cheetah',
  *      crouch (px), air, vy, tilt, shadow }
  * Local coordinates: facing +x, ground at y = 0, nose about 40px in front of o.x.
  */
@@ -272,7 +277,7 @@ export function drawCat(c, o) {
   const spec = SPECIES[species];
   const P = spec;
   const u = wrap(o.u);
-  const { t, air } = o;
+  const { air } = o;
   const crouch = o.crouch ?? 0;
 
   // flex: +1 = gathered with an arched back, -1 = stretched out
@@ -316,7 +321,7 @@ export function drawCat(c, o) {
 
   drawLeg(c, P, spec.hind, legJoints(spec.hind, { x: hr.x + 8, y: hr.y - 2 }, paws.fh, true), true, true, species);
   drawLeg(c, P, spec.fore, legJoints(spec.fore, { x: sr.x + 9, y: sr.y - 2 }, paws.ff, false), false, true, species);
-  drawTail(c, P, spec, species, H, u, t);
+  drawTail(c, P, spec, species, H, u);
 
   const body = bodyShape(spec, S, H, arch);
   c.strokeStyle = P.line; c.lineWidth = 3; c.lineJoin = 'round'; c.stroke(body.path);
@@ -333,6 +338,6 @@ export function drawCat(c, o) {
 
   // the head stays level while the body pumps, as a real cat's does
   const headAt = { x: S.x + 22, y: lerp(spec.shoulder.y + crouch, S.y, 0.4) - 20 };
-  drawHead(c, P, species, headAt, spec.head, o.open ?? 0, t, -0.03 + pitch * 0.4);
+  drawHead(c, P, species, headAt, spec.head, o.open ?? 0, u, -0.03 + pitch * 0.4);
   c.restore();
 }

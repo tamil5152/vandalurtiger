@@ -157,12 +157,12 @@ function drawVeshti(c, L, hip, near, far, flutter, lean) {
 }
 
 /** Lady: saree skirt with a gold border, falling around both legs. */
-function drawSaree(c, L, hip, near, far, t, lean) {
+function drawSaree(c, L, hip, near, far, u, lean) {
   const waist = (out, up = 7) => [hip.x + Math.cos(lean) * out + Math.sin(lean) * up, hip.y + Math.sin(lean) * out - Math.cos(lean) * up];
   const point = (leg, k) => ({ x: lerp(leg.knee.x, leg.ankle.x, k), y: lerp(leg.knee.y, leg.ankle.y, k) });
   const a = point(near, 0.48), b = point(far, 0.48);
   const front = a.x > b.x ? a : b, back = a.x > b.x ? b : a;
-  const wave = Math.sin(t * 13) * 2.5;
+  const wave = Math.sin(TAU * 2 * u) * 2.5;
   const s = shape();
   for (const [leg, end] of [[far, b], [near, a]]) s.chain([[hip.x, hip.y, 10.5], [leg.knee.x, leg.knee.y, 8.6], [end.x, end.y, 6.8]]);
   s.blob([
@@ -186,8 +186,8 @@ function drawSaree(c, L, hip, near, far, t, lean) {
 }
 
 /** Cloth streaming behind: the man's red towel or the lady's pallu. */
-function drawStreamer(c, L, sh, t, lady, speed) {
-  const w1 = Math.sin(t * 13) * 4, w2 = Math.sin(t * 13 - 1.6) * 7;
+function drawStreamer(c, L, sh, u, lady, speed) {
+  const w1 = Math.sin(TAU * 2 * u) * 4, w2 = Math.sin(TAU * 2 * u - 1.6) * 7;
   const len = lady ? 52 : 36;
   const col = lady ? L.cloth : '#cf2a27';
   const s = shape().blob([
@@ -201,8 +201,8 @@ function drawStreamer(c, L, sh, t, lady, speed) {
   });
 }
 
-function drawBraid(c, L, head, sh, u, t) {
-  const sway = Math.sin(u * TAU * 2 + 0.8) * 4 + Math.sin(t * 9) * 1.5;
+function drawBraid(c, L, head, sh, u) {
+  const sway = Math.sin(u * TAU * 2 + 0.8) * 4 + Math.sin(u * TAU) * 1.5;
   const p0 = { x: head.x - 9, y: head.y + 3 };
   const p1 = { x: sh.x - 17 - sway * 0.5, y: Math.min(sh.y + 9, -10) };
   const p2 = { x: sh.x - 27 - sway * 1.5, y: Math.min(sh.y + 30, -8) };
@@ -265,12 +265,11 @@ function drawHead(c, L, head, tilt, lady, scared) {
 }
 
 /**
- * o: { x, ground (y of the feet), u (stride phase 0..1), kind: 'man'|'lady', air, vy, sliding, stumble, scared, t }
+ * o: { x, ground (y of the feet), u (stride phase 0..1), kind: 'man'|'lady', air, vy, sliding, scared }
  */
 export function drawHuman(c, o) {
   const lady = o.kind === 'lady';
   const L = LOOK[o.kind] ?? LOOK.man;
-  const { t } = o;
   const u = wrap(o.u);
   c.save();
   c.translate(o.x, o.ground);
@@ -298,7 +297,6 @@ export function drawHuman(c, o) {
     armNear = -0.9 * keyframes(RUN, u)[0] + 10;
     armFar = -0.9 * keyframes(RUN, u + 0.5)[0] + 10;
   }
-  if (o.stumble > 0) lean += Math.sin(t * 38) * 0.16;
 
   const sh = { x: hip.x + Math.sin(lean) * TORSO, y: hip.y - Math.cos(lean) * TORSO };
   const headLean = o.sliding ? -0.55 : lean * 0.55;
@@ -308,12 +306,12 @@ export function drawHuman(c, o) {
   drawArm(c, L, armJoints(shFar, armFar), true, lady);
   drawLeg(c, L, far, true);
   paint(c, shape().capsule(sh.x + 1, sh.y - 1, 4.8 * L.width, head.x - 2, head.y + 5, 4.6 * L.width), L.skinShade, L.line, 1.2); // neck
-  if (lady) drawBraid(c, L, head, sh, u, t);
+  if (lady) drawBraid(c, L, head, sh, u);
   drawTorso(c, L, hip, lean, lady);
   drawLeg(c, L, near, false);
-  if (lady) drawSaree(c, L, hip, near, far, t, lean);
-  else drawVeshti(c, L, hip, near, far, o.air ? 6 : 2 + Math.sin(t * 12) * 2, lean);
-  drawStreamer(c, L, { x: sh.x - 1, y: sh.y + 1 }, t, lady, 1);
+  if (lady) drawSaree(c, L, hip, near, far, u, lean);
+  else drawVeshti(c, L, hip, near, far, o.air ? 6 : 2 + Math.sin(TAU * 2 * u) * 2, lean);
+  drawStreamer(c, L, { x: sh.x - 1, y: sh.y + 1 }, u, lady, 1);
   if (lady && !o.sliding) {
     // pallu drawn across the chest to the shoulder
     const pallu = shape().chain([[hip.x + 8, hip.y - 9, 3.4], [sh.x + 2, sh.y + 10, 5], [sh.x - 4, sh.y + 2, 4.4]]);
@@ -324,7 +322,7 @@ export function drawHuman(c, o) {
   drawArm(c, L, armJoints(shNear, armNear), false, lady);
 
   if (o.scared) {
-    const fall = (t * 34) % 14;
+    const fall = wrap(u * 2) * 14;
     oval(c, head.x - 14, head.y - 8 + fall, 1.8, 2.8, 0.3, 'rgba(190,230,255,0.9)');
   }
   c.restore();

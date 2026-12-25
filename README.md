@@ -66,6 +66,7 @@ the site in Google Search Console and submit `sitemap.xml`.
 - `src/daynight.js` – day/night cycle maths (phase, sky colours, darkness)
 - `src/characters.js` – which character and chaser to draw; `src/art/` – their artwork and gaits
 - `src/fx.js` – collect sparkles and score popups
+- `src/scenery.js` – sky and landscape, painted into cached strips; `src/art/cache.js` – cached character poses
 - `src/render.js` – canvas scene drawing
 - `src/net.js`, `src/analytics.js` – leaderboard client, Google Analytics wrapper
 - `api/` – Vercel serverless functions for the leaderboard (`api/_lib/` holds the logic and Redis store)
