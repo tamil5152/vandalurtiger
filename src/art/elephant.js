@@ -1,8 +1,6 @@
 // The decorated temple elephant: a heavy four-beat amble, swinging trunk, flapping ears.
 import { TAU, shape, paint, inside, vertical, line, dot, oval, glowSpot, ik2, lerp, smooth, wrap } from './shapes.js';
 
-export const ELEPHANT_STRIDE = 190;
-
 const SKIN = '#8b8580', FAR = '#625d59', LINE = '#2e2925', DUTY = 0.6;
 
 function footCycle(u, land) {

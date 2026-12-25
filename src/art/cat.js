@@ -6,7 +6,6 @@ const DUTY = 0.22; // share of the stride each paw spends on the ground
 
 const SPECIES = {
   tiger: {
-    stride: 330,
     shoulder: { x: -20, y: -73 }, hip: { x: -117, y: -76 },
     fore: { l1: 34, l2: 36, l3: 16, r: [15, 9.2, 6.6, 7.6], front: 42, rear: -30, lift: 32 },
     hind: { l1: 36, l2: 36, l3: 25, r: [20, 10.5, 6, 7.4], front: 40, rear: -42, lift: 34 },
@@ -15,7 +14,6 @@ const SPECIES = {
     tail: { len: 86, r0: 7, r1: 5 }, head: 1,
   },
   cheetah: {
-    stride: 370,
     shoulder: { x: -20, y: -76 }, hip: { x: -108, y: -79 },
     fore: { l1: 37, l2: 39, l3: 16, r: [10, 6, 4, 5], front: 48, rear: -34, lift: 36 },
     hind: { l1: 37, l2: 39, l3: 27, r: [14.5, 7.4, 3.8, 4.8], front: 48, rear: -48, lift: 38 },
@@ -24,8 +22,6 @@ const SPECIES = {
     tail: { len: 108, r0: 5, r1: 3.6 }, head: 0.82,
   },
 };
-
-export const CAT_STRIDE = { tiger: SPECIES.tiger.stride, cheetah: SPECIES.cheetah.stride };
 
 /** Paw position relative to its shoulder/hip through one stride. `land` is the phase it touches down. */
 function pawCycle(leg, u, land) {

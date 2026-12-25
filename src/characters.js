@@ -1,10 +1,11 @@
 // The characters on screen: which drawing to use for each runner and chaser, and how far apart they are drawn.
 // The artwork itself lives in src/art/ (all drawn with vectors, no image files).
 import { GROUND_Y, PLAYER_X, CATCH_GAP, CHARACTERS } from './logic.js';
-import { drawHuman, HUMAN_STRIDE } from './art/human.js';
-import { drawCat, CAT_STRIDE } from './art/cat.js';
-import { drawElephant, ELEPHANT_STRIDE } from './art/elephant.js';
-import { wrap, TAU } from './art/shapes.js';
+import { drawHuman } from './art/human.js';
+import { drawCat } from './art/cat.js';
+import { drawElephant } from './art/elephant.js';
+import { TAU } from './art/shapes.js';
+import { stride } from './gait.js';
 
 /** Map the logical chaser gap to how far (px) its head is drawn from the runner. */
 export function tigerVisualGap(gap) {
@@ -30,10 +31,10 @@ export function drawChaser(c, state, t, kind) {
   const open = chaserOpen(state);
   if (kind === 'elephant') {
     dust(c, x - 165, GROUND_Y, state.distance, 1.5, 1.6);
-    drawElephant(c, { x, ground: GROUND_Y, u: wrap(state.distance / ELEPHANT_STRIDE), t, open });
+    drawElephant(c, { x, ground: GROUND_Y, u: stride(state, 'elephant', t), t, open });
   } else {
     dust(c, x - 120, GROUND_Y, state.distance, 1, 1);
-    drawCat(c, { x, ground: GROUND_Y, species: kind, u: wrap(state.distance / CAT_STRIDE[kind]), t, open: 0.15 + open * 0.85 });
+    drawCat(c, { x, ground: GROUND_Y, species: kind, u: stride(state, kind, t), t, open: 0.15 + open * 0.85 });
   }
 }
 
@@ -49,7 +50,7 @@ export function drawRunner(c, state, t, kind) {
     if (!air) dust(c, PLAYER_X - 30, GROUND_Y, state.distance, 0.8, 0.6);
     drawCat(c, {
       x: PLAYER_X + 45, ground: GROUND_Y - p.y, scale, species: 'tiger',
-      u: wrap(state.distance / (CAT_STRIDE.tiger * scale)), t,
+      u: stride(state, 'tigerRunner', t), t,
       open: state.gap < 170 ? 0.55 : 0.2, // panting; wider when the elephant is close
       crouch: p.sliding && !air ? 36 : 0, air, vy: p.vy ?? 0, shadow: false,
       tilt: state.stumble > 0 ? Math.sin(t * 40) * 0.06 : 0,
@@ -57,7 +58,7 @@ export function drawRunner(c, state, t, kind) {
   } else {
     if (p.onGround && !p.sliding) dust(c, PLAYER_X - 14, GROUND_Y, state.distance, 0.7, 0.5);
     drawHuman(c, {
-      x: PLAYER_X, ground: GROUND_Y - p.y, kind, u: wrap(state.distance / HUMAN_STRIDE), t,
+      x: PLAYER_X, ground: GROUND_Y - p.y, kind, u: stride(state, kind, t), t,
       air: !p.onGround, vy: p.vy ?? 0, sliding: p.sliding, stumble: state.stumble, scared: state.gap < 170,
     });
   }

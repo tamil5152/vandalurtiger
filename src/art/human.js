@@ -2,9 +2,6 @@
 // stride), with the standing foot planted on the ground, a true flight phase and counter-swinging arms.
 import { TAU, shape, paint, inside, vertical, line, dot, oval, glowSpot, ik2, keyframes, clamp, lerp, smooth, wrap } from './shapes.js';
 
-/** Ground distance (px) covered by one full stride (both legs). */
-export const HUMAN_STRIDE = 250;
-
 const L1 = 32, L2 = 32, ANKLE = 4.5, TORSO = 37;
 const RAD = Math.PI / 180;
 
